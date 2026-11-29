@@ -300,4 +300,66 @@ describe("upload command", () => {
     ]);
   });
 
+  it("--markdown prints one snippet per file: images and MP4 posters link to the share page", async () => {
+    const image = join(testDir, "shot.png");
+    const doc = join(testDir, "spec.pdf");
+    writeFileSync(image, Buffer.from("png"));
+    writeFileSync(doc, Buffer.from("pdf"));
+    const page = (path: string) =>
+      `https://pixelvault.dev/i/${path}?utm_source=share&utm_medium=markdown&utm_campaign=cli`;
+    globalThis.fetch = vi.fn(async (_url: string | URL, init?: RequestInit) => {
+      if (init?.body instanceof FormData) {
+        const file = init.body.get("file") as File;
+        const isPng = file.name === "shot.png";
+        return Response.json({
+          data: {
+            id: isPng ? "img_1" : "doc_1",
+            url: `https://img.pixelvault.dev/prj_a/${isPng ? "img_1.png" : "doc_1.pdf"}`,
+            mime_type: isPng ? "image/png" : "application/pdf",
+            size: 3,
+            filename: file.name,
+            created_at: "2026-11-15T00:00:00.000Z",
+          },
+        }, { status: 201 });
+      }
+      return Response.json({
+        data: {
+          id: "vid_b",
+          kind: "video",
+          url: "https://img.pixelvault.dev/prj_a/vid_b.mp4",
+          original_url: "https://img.pixelvault.dev/prj_a/vid_b.mp4",
+          poster_url: "https://img.pixelvault.dev/prj_a/vid_b_poster.jpg",
+          visibility: "public",
+          mime_type: "video/mp4",
+          size: 16,
+          filename: "demo.mp4",
+          created_at: "2026-11-15T00:00:00.000Z",
+          social_compatible: true,
+          compatibility_warnings: [],
+        },
+      }, { status: 201 });
+    }) as typeof fetch;
+    const out = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+    const { runCommand } = await import("citty");
+    const { default: upload } = await import("../../src/commands/upload.js");
+    await runCommand(upload, { rawArgs: [image, doc, "https://media.example.com/demo.mp4", "--markdown"] });
+    const printed = out.mock.calls.map((call) => String(call[0])).join("");
+    out.mockRestore();
+
+    expect(printed).toBe(
+      `[![shot.png](<https://img.pixelvault.dev/prj_a/img_1.png>)](<${page("prj_a/img_1.png")}>)\n` +
+      "[spec.pdf](<https://img.pixelvault.dev/prj_a/doc_1.pdf>)\n" +
+      `[![demo.mp4](<https://img.pixelvault.dev/prj_a/vid_b_poster.jpg>)](<${page("prj_a/vid_b.mp4")}>)\n` +
+      `▶ [Play demo.mp4](<${page("prj_a/vid_b.mp4")}>) · [MP4](<https://img.pixelvault.dev/prj_a/vid_b.mp4>)\n`,
+    );
+  });
+
+  it("--markdown and --json are mutually exclusive", async () => {
+    const { default: upload } = await import("../../src/commands/upload.js");
+    await expect(
+      upload.run!({ args: { _: ["a.png"], files: "a.png", markdown: true, json: true } } as never),
+    ).rejects.toThrow("pick one");
+  });
+
 });

@@ -10,6 +10,8 @@ import { waitForDescription, describeSummary, type ImageDescription } from "../l
 import { stdout, stderr, jsonOut } from "../lib/output.js";
 import { isRemoteVideoUrl, uploadVideoFile, uploadVideoUrl } from "../lib/video-upload.js";
 import { waitForVideoOptimization } from "../lib/video-optimization.js";
+import { markdownFor } from "../lib/markdown.js";
+import { CliError } from "../lib/errors.js";
 
 interface UploadResponse {
   data: {
@@ -114,6 +116,12 @@ export default defineCommand({
         "With --describe: wait up to ~40s for the description and include it in --json output (alt text goes to stderr otherwise)",
       default: false,
     },
+    markdown: {
+      type: "boolean",
+      description:
+        "Print a Markdown snippet per file instead of the URL (images embed; videos show the poster linked to the share page, plus an MP4 link)",
+      default: false,
+    },
     json: {
       type: "boolean",
       description: "Output full JSON response",
@@ -121,6 +129,9 @@ export default defineCommand({
     },
   },
   async run({ args }) {
+    if (args.markdown && args.json) {
+      throw new CliError("--markdown and --json each choose the output; pick one.");
+    }
     const apiKey = requireApiKey();
 
     // Resolve the signed-link lifetime up front so a bad value fails before any
@@ -238,6 +249,11 @@ export default defineCommand({
           }
           if (args.json) {
             results.push(video);
+          } else if (args.markdown) {
+            // --social prints the social copy's URL, but the Markdown keeps the
+            // original's share page (it has the player and the poster).
+            const url = args.social ? video.original_url : args.branded ? (video.branded_url ?? video.url) : video.url;
+            stdout(markdownFor({ ...video, url }));
           } else {
             stdout(args.social
               ? video.social_optimization.url!
@@ -323,11 +339,18 @@ export default defineCommand({
         if (args.json) {
           results.push(res.data);
         } else {
-          stdout(args.branded
+          const url = args.branded
             ? (res.data.branded_url ?? res.data.url)
             : args.optimized
               ? (res.data.optimized_url ?? res.data.url)
-              : res.data.url);
+              : res.data.url;
+          stdout(args.markdown
+            ? markdownFor({
+              ...res.data,
+              url,
+              kind: res.data.kind ?? (res.data.mime_type.startsWith("image/") ? "image" : "document"),
+            })
+            : url);
         }
       } catch (err) {
         hadError = true;

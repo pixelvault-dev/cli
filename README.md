@@ -55,7 +55,8 @@ pixelvault upload "https://media.example.com/demo.mp4"
 pixelvault save "https://replicate.delivery/xezq/abc123/out-0.webp" --idempotency-key replicate-7f3a
 # https://img.pixelvault.dev/proj_abc/img_xyz.webp
 
-# Print Markdown for a PR or README (a video shows its poster linked to the MP4)
+# Print Markdown for a PR or README (a video shows its poster linked to its
+# pixelvault.dev share page, which has a player, plus a raw MP4 link)
 pixelvault save "https://v3.fal.media/files/abc/clip.mp4" --markdown
 
 # Private video + expiry-matched signed poster URL
@@ -139,7 +140,8 @@ The CLI is designed for AI coding agents. Output contract:
 - `upload` prints **only the URL** to stdout for images, PDFs, and MP4 videos. PDFs are served as forced downloads and do not support image transforms. Add `--optimized` for the smaller WebP/AVIF image variant; it falls back to the original URL for SVG, GIF, PDF, and private images
 - Media JSON keeps the canonical `url` and includes optional `branded_url` when the active project has a ready custom domain. Add `--branded` to `upload`, `list`, `get`, or `audio upload|list|get|update|sign` to print it, with canonical fallback
 - `upload` streams local MP4 files and automatically switches to multipart upload above 100 MB. It also accepts public MP4 URLs and has PixelVault import them directly. `--private [--expires 12h]` returns signed video and poster URLs. `--social` requests a separate H.264/AAC fast-start copy, waits for it, and prints the post-ready URL while preserving the original; `--json` returns both `original_url` and `social_ready_url`. Every video response includes duration, dimensions, codecs, fast-start status, and social-compatibility warnings. Video limits: Free 25 MB, Starter 100 MB, Pro 250 MB
-- `save` keeps a link that will expire, or a local file up to 10 MB, at a permanent URL without choosing the endpoint: PixelVault identifies image, PDF, MP4 or audio from the bytes (`POST /v1/media`). It prints only the URL, or `--markdown` for a snippet (images embed; videos show the poster linked to the MP4). WebM, MOV, HEIC and FLAC fail with `unsupported_media_type`; convert them first. `--json` includes `kind` and `source_host`
+- `save` keeps a link that will expire, or a local file up to 10 MB, at a permanent URL without choosing the endpoint: PixelVault identifies image, PDF, MP4 or audio from the bytes (`POST /v1/media`). It prints only the URL, or `--markdown` for a snippet (described next). WebM, MOV, HEIC and FLAC fail with `unsupported_media_type`; convert them first. `--json` includes `kind` and `source_host`
+- `upload --markdown` and `save --markdown` print one PR-ready snippet per file instead of the URL (cannot be combined with `--json`). Public images embed and link to their `pixelvault.dev/i/...` share page. GitHub won't play an MP4 hosted elsewhere, so a video prints two lines: its poster linked to the share page (which has a player), then `▶ [Play name](<share page>) · [MP4](<url>)`. Signed (`--private`) and custom-domain URLs have no share page, so they link the URL itself. With `upload --social` the snippet still links the original video's share page. PDFs are plain links
 - `optimize-video` converts an existing upload, waits for the derived social-ready URL, and prints only that URL; `--no-wait` enqueues and returns, while `--json` returns the full state
 - `enrich-video` uploads a local MP4 or reuses an existing `vid_` asset, starts or resumes transcript + storyboard enrichment, and reports the stable asset/job IDs before bounded polling
 - `audio upload` hosts original MP3, PCM/float WAV, AAC M4A, or Opus/Vorbis OGG from a local path or public URL; actual bytes are validated. The approved global maximum is 25,000,000 bytes (not a plan allowance). `--json` returns the stable `aud_` ID, detected codec/duration/sample rate/channels, privacy, and expiry
@@ -173,7 +175,7 @@ npx pixelvault-cli upload build-output.png
 |---------|-------------|
 | `register` | Create a new account |
 | `login` | Sign in to an existing account: emails a 6-digit code (finish with `--code`), or `--password` |
-| `upload <files-or-urls...>` | Upload images, PDFs, MP4 files, or public MP4 URLs (prints URLs to stdout) |
+| `upload <files-or-urls...>` | Upload images, PDFs, MP4 files, or public MP4 URLs (prints URLs to stdout, or `--markdown`) |
 | `save <urls-or-files...>` | Keep a link that will expire (an AI result) or a file up to 10 MB at a permanent URL, whatever the type (prints URLs, or `--markdown`) |
 | `generate <prompt>` | Generate an image from a prompt and host it (prints the URL; spends monthly AI credits) |
 | `list` | List uploaded images (filter by `--tag`, `--search`, `--meta`) |
@@ -229,6 +231,7 @@ pixelvault upload *.png --folder icons   # Bulk with folder
 pixelvault upload shot.png --json        # Full JSON response
 pixelvault upload shot.png --branded     # Ready custom-domain URL; canonical fallback
 pixelvault upload demo.mp4 --social        # Upload + wait; prints the post-ready URL
+pixelvault upload demo.mp4 --markdown      # Poster linked to the share page + MP4 link, for a PR
 pixelvault upload demo.mp4 --social --json # Includes original_url and social_ready_url
 pixelvault upload "https://media.example.com/demo.mp4" --private --expires 12h --social --json
 pixelvault upload shot.png --meta env=prod --meta run=42   # Tag with custom metadata (key=value, repeatable)
