@@ -4,7 +4,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const apiRequest = vi.fn();
 const updateConfig = vi.fn();
 
-vi.mock("../../src/lib/client.js", () => ({
+vi.mock("../../src/lib/client.js", async (importActual) => ({
+  ApiRequestError: (await importActual<typeof ClientModule>()).ApiRequestError,
   apiRequest: (...args: unknown[]) => apiRequest(...args),
 }));
 vi.mock("../../src/lib/config.js", () => ({
@@ -16,7 +17,9 @@ vi.mock("../../src/lib/prompt.js", () => ({
   promptPassword: vi.fn(),
 }));
 
+import type * as ClientModule from "../../src/lib/client.js";
 import register from "../../src/commands/register.js";
+import { ApiRequestError } from "../../src/lib/client.js";
 
 function canned(overrides: Record<string, unknown> = {}) {
   return {
@@ -86,5 +89,18 @@ describe("register command — password handling", () => {
     expect(updateConfig).toHaveBeenCalledWith(
       expect.objectContaining({ api_key: "pv_live_x", default_project: "proj_1" })
     );
+  });
+});
+
+describe("register command — existing account", () => {
+  it("points to code sign-in instead of saving anything when the email is taken", async () => {
+    apiRequest
+      .mockReset()
+      .mockRejectedValue(new ApiRequestError("An account with this email already exists.", 409, "email_taken"));
+    updateConfig.mockReset();
+    await expect(run({ email: "owner@example.com", passwordless: true })).rejects.toThrow(
+      "pixelvault login --email owner@example.com"
+    );
+    expect(updateConfig).not.toHaveBeenCalled();
   });
 });

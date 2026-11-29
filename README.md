@@ -26,6 +26,11 @@ pixelvault register
 # Non-interactive / agent signup — no password, key saved automatically
 pixelvault register --email you@example.com --passwordless
 
+# Already have an account (including GitHub/Google sign-up)? Sign in with an
+# emailed 6-digit code instead of registering again
+pixelvault login --email you@example.com              # sends the code
+pixelvault login --email you@example.com --code 123456 # saves an API key
+
 # Upload an image — prints the URL to stdout
 pixelvault upload screenshot.png
 # https://img.pixelvault.dev/proj_abc/img_xyz.png
@@ -158,7 +163,7 @@ npx pixelvault-cli upload build-output.png
 | Command | Description |
 |---------|-------------|
 | `register` | Create a new account |
-| `login` | Log in to existing account |
+| `login` | Sign in to an existing account: emails a 6-digit code (finish with `--code`), or `--password` |
 | `upload <files-or-urls...>` | Upload images, PDFs, MP4 files, or public MP4 URLs (prints URLs to stdout) |
 | `generate <prompt>` | Generate an image from a prompt and host it (prints the URL; spends monthly AI credits) |
 | `list` | List uploaded images (filter by `--tag`, `--search`, `--meta`) |
