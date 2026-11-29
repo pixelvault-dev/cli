@@ -1,8 +1,9 @@
 import { defineCommand } from "citty";
-import { apiRequest } from "../lib/client.js";
+import { apiRequest, ApiRequestError } from "../lib/client.js";
 import { updateConfig } from "../lib/config.js";
 import { prompt, promptPassword } from "../lib/prompt.js";
 import { stderr } from "../lib/output.js";
+import { CliError } from "../lib/errors.js";
 
 interface RegisterResponse {
   data: {
@@ -75,19 +76,34 @@ export default defineCommand({
 
     stderr("Creating account...");
 
-    const res = await apiRequest<RegisterResponse>({
-      method: "POST",
-      path: "/v1/auth/register",
-      // Only send the password field when one was chosen — omitting it creates
-      // a passwordless account server-side. `attribution.source: "cli"` buckets
-      // the signup to this channel (server treats it as an untrusted hint that
-      // wins over the derived source — see lead-attribution spec).
-      body: {
-        email,
-        ...(password ? { password } : {}),
-        attribution: { source: "cli" },
-      },
-    });
+    let res: RegisterResponse;
+    try {
+      res = await apiRequest<RegisterResponse>({
+        method: "POST",
+        path: "/v1/auth/register",
+        // Only send the password field when one was chosen — omitting it creates
+        // a passwordless account server-side. `attribution.source: "cli"` buckets
+        // the signup to this channel (server treats it as an untrusted hint that
+        // wins over the derived source — see lead-attribution spec).
+        body: {
+          email,
+          ...(password ? { password } : {}),
+          attribution: { source: "cli" },
+        },
+      });
+    } catch (err) {
+      // The owner already has an account (often a GitHub/Google sign-up with no
+      // password). Point at code sign-in so an agent doesn't register a second
+      // account under a made-up address.
+      if (err instanceof ApiRequestError && err.code === "email_taken") {
+        throw new CliError(
+          `An account with ${email} already exists (GitHub/Google sign-ups included). ` +
+            `Sign in instead; this emails a 6-digit code: pixelvault login --email ${email}`,
+          1
+        );
+      }
+      throw err;
+    }
 
     updateConfig({
       api_key: res.data.default_project.api_keys.live,
