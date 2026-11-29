@@ -8,6 +8,7 @@ import { CliError } from "../lib/errors.js";
 import { parseMetadataFlags } from "../lib/metadata.js";
 import { validateReuseOptions } from "../lib/upload-options.js";
 import { jsonOut, stderr, stdout } from "../lib/output.js";
+import { markdownFor } from "../lib/markdown.js";
 
 /** POST /v1/media caps inline `data` at 10 MB decoded. */
 export const MAX_INLINE_BYTES = 10 * 1024 * 1024;
@@ -26,18 +27,6 @@ export interface SavedMedia {
   replayed?: boolean;
   deduplicated?: boolean;
   describe_skipped?: string;
-}
-
-/**
- * Markdown for a saved file. Images embed; a video shows its poster linked to
- * the MP4 (GitHub and most renderers won't play a video hosted elsewhere);
- * audio and PDFs are plain links.
- */
-export function markdownFor(media: SavedMedia): string {
-  const label = (media.filename ?? media.id).replace(/[[\]\\]/g, "");
-  if (media.kind === "image") return `![${label}](<${media.url}>)`;
-  if (media.kind === "video" && media.poster_url) return `[![${label}](<${media.poster_url}>)](<${media.url}>)`;
-  return `[${label}](<${media.url}>)`;
 }
 
 /** The `url` or `data` half of the request body for one source. */
@@ -84,7 +73,7 @@ export default defineCommand({
     social: { type: "boolean", description: "Video: also create a social-ready H.264/AAC copy (check it with optimize-video)", default: false },
     markdown: {
       type: "boolean",
-      description: "Print a Markdown snippet instead of the URL (images embed; videos show the poster linked to the MP4)",
+      description: "Print a Markdown snippet instead of the URL (images embed; videos show the poster linked to the share page, plus an MP4 link)",
       default: false,
     },
     json: { type: "boolean", description: "Output the full JSON response", default: false },

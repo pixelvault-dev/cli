@@ -64,7 +64,7 @@ describe("save command", () => {
     expect(out).toBe(`${IMAGE.url}\n`);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://api.test.pixelvault.dev/v1/media");
-    expect(init.headers).toMatchObject({ "Idempotency-Key": "run-1", "X-PixelVault-Client": "pixelvault-cli/0.31.0" });
+    expect(init.headers).toMatchObject({ "Idempotency-Key": "run-1", "X-PixelVault-Client": "pixelvault-cli/0.32.0" });
     expect(JSON.parse(init.body as string)).toEqual({
       url: "https://replicate.delivery/xezq/abc/out-0.webp",
       visibility: "public",
@@ -88,14 +88,17 @@ describe("save command", () => {
     expect(body.url).toBeUndefined();
   });
 
-  it("prints Markdown that GitHub can render: an embedded image, or a video poster linked to the MP4", async () => {
+  it("prints Markdown that GitHub can render: images and video posters link to the share page", async () => {
     mockFetch(201, { data: IMAGE });
     await run({ markdown: true }, ["https://replicate.delivery/xezq/abc/out-0.webp"]);
     mockFetch(201, { data: VIDEO });
     await run({ markdown: true }, ["https://v3.fal.media/files/abc/clip.mp4"]);
+    const page = (path: string) =>
+      `https://pixelvault.dev/i/${path}?utm_source=share&utm_medium=markdown&utm_campaign=cli`;
     expect(out).toBe(
-      `![out-0.webp](<${IMAGE.url}>)\n` +
-      `[![clip.mp4](<${VIDEO.poster_url}>)](<${VIDEO.url}>)\n`,
+      `[![out-0.webp](<${IMAGE.url}>)](<${page("proj_1/img_1.webp")}>)\n` +
+      `[![clip.mp4](<${VIDEO.poster_url}>)](<${page("proj_1/vid_1.mp4")}>)\n` +
+      `▶ [Play clip.mp4](<${page("proj_1/vid_1.mp4")}>) · [MP4](<${VIDEO.url}>)\n`,
     );
   });
 
