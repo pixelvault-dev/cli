@@ -3,6 +3,7 @@ import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import save, { MAX_INLINE_BYTES } from "../../src/commands/save.js";
+import { VERSION } from "../../src/lib/client.js";
 
 vi.mock("../../src/lib/config.js", () => ({
   requireApiKey: () => "pv_live_test",
@@ -64,7 +65,7 @@ describe("save command", () => {
     expect(out).toBe(`${IMAGE.url}\n`);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://api.test.pixelvault.dev/v1/media");
-    expect(init.headers).toMatchObject({ "Idempotency-Key": "run-1", "X-PixelVault-Client": "pixelvault-cli/0.32.0" });
+    expect(init.headers).toMatchObject({ "Idempotency-Key": "run-1", "X-PixelVault-Client": `pixelvault-cli/${VERSION}` });
     expect(JSON.parse(init.body as string)).toEqual({
       url: "https://replicate.delivery/xezq/abc/out-0.webp",
       visibility: "public",

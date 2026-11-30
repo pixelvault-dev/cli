@@ -12,6 +12,8 @@ export type VideoArtifactType =
   | "transcript_text"
   | "transcript_vtt"
   | "transcript_segments"
+  | "show_notes"
+  | "chapters"
   | "storyboard_index"
   | "storyboard_sheet";
 
@@ -112,6 +114,12 @@ export function videoArtifacts(video: VideoData): VideoArtifact[] {
     }
     if (transcript.segments_url) {
       artifacts.push({ type: "transcript_segments", url: transcript.segments_url, ...common });
+    }
+    if (transcript.notes_url) {
+      artifacts.push({ type: "show_notes", url: transcript.notes_url, ...common });
+    }
+    if (transcript.chapters_url) {
+      artifacts.push({ type: "chapters", url: transcript.chapters_url, ...common });
     }
   }
 

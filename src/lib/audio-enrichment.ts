@@ -21,6 +21,9 @@ export interface AudioEnrichment {
     languages?: string[];
     model?: string | null;
     segment_count?: number;
+    notes_url?: string;
+    chapters_url?: string;
+    chapter_count?: number;
   } | null;
   error?: { code: string; message: string };
 }
@@ -50,7 +53,13 @@ export interface AudioAsset {
   replayed?: true;
 }
 
-export type AudioArtifactType = "original_audio" | "transcript_text" | "transcript_vtt" | "transcript_segments";
+export type AudioArtifactType =
+  | "original_audio"
+  | "transcript_text"
+  | "transcript_vtt"
+  | "transcript_segments"
+  | "show_notes"
+  | "chapters";
 export type SignedUrlExpiry =
   | { status: "not_applicable" }
   | { status: "known"; expires_at: string }
@@ -139,6 +148,8 @@ export function audioArtifacts(audio: AudioAsset): AudioArtifact[] {
     if (transcript.text_url) artifacts.push({ type: "transcript_text", url: transcript.text_url, ...common });
     if (transcript.vtt_url) artifacts.push({ type: "transcript_vtt", url: transcript.vtt_url, ...common });
     if (transcript.segments_url) artifacts.push({ type: "transcript_segments", url: transcript.segments_url, ...common });
+    if (transcript.notes_url) artifacts.push({ type: "show_notes", url: transcript.notes_url, ...common });
+    if (transcript.chapters_url) artifacts.push({ type: "chapters", url: transcript.chapters_url, ...common });
   }
   return artifacts;
 }
