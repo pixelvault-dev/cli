@@ -84,6 +84,7 @@ describe("videoArtifacts", () => {
       status: "complete",
       text_url: "https://img.pixelvault.dev/private/transcript.txt?token=two",
       vtt_url: "https://img.pixelvault.dev/private/transcript.vtt?token=three",
+      notes_url: "https://img.pixelvault.dev/private/notes.md?token=six",
     };
     complete.enrichment.storyboard = {
       status: "complete",
@@ -104,6 +105,7 @@ describe("videoArtifacts", () => {
       "original_video",
       "transcript_text",
       "transcript_vtt",
+      "show_notes",
       "storyboard_index",
       "storyboard_sheet",
     ]);

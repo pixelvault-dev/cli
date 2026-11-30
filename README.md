@@ -143,9 +143,9 @@ The CLI is designed for AI coding agents. Output contract:
 - `save` keeps a link that will expire, or a local file up to 10 MB, at a permanent URL without choosing the endpoint: PixelVault identifies image, PDF, MP4 or audio from the bytes (`POST /v1/media`). It prints only the URL, or `--markdown` for a snippet (described next). WebM, MOV, HEIC and FLAC fail with `unsupported_media_type`; convert them first. `--json` includes `kind` and `source_host`
 - `upload --markdown` and `save --markdown` print one PR-ready snippet per file instead of the URL (cannot be combined with `--json`). Public images embed and link to their `pixelvault.dev/i/...` share page. GitHub won't play an MP4 hosted elsewhere, so a video prints two lines: its poster linked to the share page (which has a player), then `▶ [Play name](<share page>) · [MP4](<url>)`. Signed (`--private`) and custom-domain URLs have no share page, so they link the URL itself. With `upload --social` the snippet still links the original video's share page. PDFs are plain links
 - `optimize-video` converts an existing upload, waits for the derived social-ready URL, and prints only that URL; `--no-wait` enqueues and returns, while `--json` returns the full state
-- `enrich-video` uploads a local MP4 or reuses an existing `vid_` asset, starts or resumes transcript + storyboard enrichment, and reports the stable asset/job IDs before bounded polling
+- `enrich-video` uploads a local MP4 or reuses an existing `vid_` asset, starts or resumes transcript + storyboard enrichment, and reports the stable asset/job IDs before bounded polling. Completed jobs also list `show_notes` (Markdown) and, with 3+ topics, `chapters` (JSON) artifacts
 - `audio upload` hosts original MP3, PCM/float WAV, AAC M4A, or Opus/Vorbis OGG from a local path or public URL; actual bytes are validated. The approved global maximum is 25,000,000 bytes (not a plan allowance). `--json` returns the stable `aud_` ID, detected codec/duration/sample rate/channels, privacy, and expiry
-- `audio enrich` accepts the same local or imported sources or an existing `aud_` ID, starts or resumes transcription, and returns original plus available text, WebVTT, and timestamped JSON artifacts. It reports stable asset/job IDs before bounded polling; local timeout never cancels the server job
+- `audio enrich` accepts the same local or imported sources or an existing `aud_` ID, starts or resumes transcription, and returns original plus available text, WebVTT, and timestamped JSON artifacts, plus `show_notes` and `chapters` when generated. It reports stable asset/job IDs before bounded polling; local timeout never cancels the server job
 - `audio list|get|update|sign|delete` cover discovery, organization, fresh private original/transcript links, and deletion without public fallbacks
 - Image and PDF uploads support `--idempotency-key` and `--dedupe`; folder, image optimization, reuse, metadata, and AI-description options are rejected for MP4 files and URLs
 - `list` outputs one URL per line
@@ -296,6 +296,8 @@ artifacts inherit the video's privacy; the command never changes an existing
 asset's visibility.
 
 Videos without audio return a skipped transcript and still produce a storyboard.
+Jobs with speech also return a `show_notes` artifact and, for videos of 2+
+minutes with 3+ topics, `chapters` (see Audio Hosting below).
 Quota, duration, size, unavailable-metadata, failed-job, and local-timeout states
 exit explicitly. Monthly source minutes are Free 2, Starter 30, and Pro 120;
 check `pixelvault usage` for the current allowance and reset.
@@ -325,9 +327,19 @@ capacity reservation. Existing storage, upload, bandwidth, private-asset, and
 retention rules apply.
 
 Audio enrichment accepts hosted originals up to 25,000,000 bytes and 10 minutes.
-It produces plain text, WebVTT, and timestamped JSON when available. Audio and
-video enrichment share the existing plan allowance. It does not produce
-storyboards, summaries, chapters, show notes, or promo copy.
+It produces plain text, WebVTT, and timestamped JSON when available, plus show
+notes: a `show_notes` artifact (Markdown with a title, summary, key points and
+YouTube-ready chapter lines, in the spoken language) and, for recordings of 2+
+minutes with 3+ topics, a `chapters` artifact (JSON with `start_seconds`,
+`end_seconds`, `title`). Show notes are best effort: absent with very little
+speech or when generation fails. Audio and video enrichment share the existing
+plan allowance; show notes cost nothing extra. It does not produce storyboards
+or promo copy.
+
+```bash
+# Print the show notes Markdown for an episode (e.g. for a PR or YouTube description)
+curl -s "$(pixelvault audio enrich episode.mp3 --json | jq -r '.artifacts[] | select(.type=="show_notes") | .url')"
+```
 
 `--link-expires` controls only private bearer URLs. `--delete-after` deletes the
 original and transcript artifacts, including cancellation and quota refund for

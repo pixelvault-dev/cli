@@ -36,6 +36,9 @@ export interface VideoEnrichment {
     languages?: string[];
     model?: string | null;
     segment_count?: number;
+    notes_url?: string;
+    chapters_url?: string;
+    chapter_count?: number;
     reason?: "no_audio";
   };
   storyboard?: {

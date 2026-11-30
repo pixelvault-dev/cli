@@ -83,6 +83,9 @@ describe("audio enrich command", () => {
       status: "complete",
       text_url: "https://img.pixelvault.dev/private/transcript.txt?token=two",
       segments_url: "https://img.pixelvault.dev/private/transcript.json?token=three",
+      notes_url: "https://img.pixelvault.dev/private/notes.md?token=four",
+      chapters_url: "https://img.pixelvault.dev/private/chapters.json?token=five",
+      chapter_count: 3,
     };
     const api = fakeApi([{ body: { data: complete } }]);
     await run({ json: true });
@@ -96,6 +99,8 @@ describe("audio enrich command", () => {
         { type: "original_audio", visibility: "private", signed_url_expiry: { status: "known" } },
         { type: "transcript_text", visibility: "private", signed_url_expiry: { status: "known" } },
         { type: "transcript_segments", visibility: "private", signed_url_expiry: { status: "known" } },
+        { type: "show_notes", url: "https://img.pixelvault.dev/private/notes.md?token=four", visibility: "private" },
+        { type: "chapters", url: "https://img.pixelvault.dev/private/chapters.json?token=five", visibility: "private" },
       ],
     });
     expect(api.stderr()).toContain("Enrichment job aen_1: complete");
