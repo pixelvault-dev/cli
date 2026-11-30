@@ -135,6 +135,68 @@ describe("upload command", () => {
     ]);
   });
 
+  it("sends MOV files and --normalize GIFs to the video endpoint, and says what was converted", async () => {
+    const mov = join(testDir, "IMG_0042.MOV");
+    const gif = join(testDir, "loop.gif");
+    writeFileSync(mov, Buffer.from("fake-mov-bytes"));
+    writeFileSync(gif, Buffer.from("GIF89a-fake"));
+    const requests: { url: string; headers: Record<string, string> }[] = [];
+    globalThis.fetch = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      requests.push({ url: String(url), headers });
+      const from = headers["Content-Type"] === "image/gif" ? "gif" : "mov";
+      return Response.json({
+        data: {
+          id: `vid_${from}`,
+          kind: "video",
+          url: `https://img.test/vid_${from}.mp4`,
+          visibility: "public",
+          social_compatible: true,
+          compatibility_warnings: [],
+          normalization: { status: "converted", from, seconds: 7 },
+        },
+      }, { status: 201 });
+    }) as typeof fetch;
+    const out = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const { runCommand } = await import("citty");
+    const { default: upload } = await import("../../src/commands/upload.js");
+    await runCommand(upload, { rawArgs: [mov, gif, "--normalize"] });
+    const printed = out.mock.calls.map((call) => String(call[0]).trim());
+    const errors = err.mock.calls.map((call) => String(call[0]).trim());
+    out.mockRestore();
+    err.mockRestore();
+
+    expect(requests.map(({ url, headers }) => [url, headers["Content-Type"], headers["X-PixelVault-Normalize"]])).toEqual([
+      ["https://api.test.pixelvault.dev/v1/videos", "video/quicktime", "true"],
+      ["https://api.test.pixelvault.dev/v1/videos", "image/gif", "true"],
+    ]);
+    expect(printed).toEqual(["https://img.test/vid_mov.mp4", "https://img.test/vid_gif.mp4"]);
+    expect(errors).toContain("Converted MOV to an H.264/AAC MP4 (7s of video-optimization allowance).");
+  });
+
+  it("keeps a GIF an image upload without --normalize, and refuses --normalize for images", async () => {
+    const { localVideoContentType } = await import("../../src/lib/video-upload.js");
+    expect(localVideoContentType("loop.gif")).toBeNull();
+    expect(localVideoContentType("clip.webm")).toBe("video/webm");
+
+    const png = join(testDir, "shot.png");
+    writeFileSync(png, Buffer.from("png"));
+    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as typeof process.exit);
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const { runCommand } = await import("citty");
+    const { default: upload } = await import("../../src/commands/upload.js");
+    await expect(runCommand(upload, { rawArgs: [png, "--normalize"] })).rejects.toThrow("exit 1");
+    expect(err.mock.calls.map((call) => String(call[0]).trim())).toContain(
+      "--normalize only applies to video uploads (MP4, MOV, WebM or GIF files, or video URLs).",
+    );
+    exit.mockRestore();
+    err.mockRestore();
+  });
+
   it("--social uploads, waits, and prints the social-ready URL", async () => {
     const sourceUrl = "https://media.example.com/hevc-demo.mp4";
     const socialUrl = "https://img.test/vid_social.social.mp4";
