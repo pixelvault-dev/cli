@@ -1,5 +1,5 @@
 import { createReadStream, statSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, extname } from "node:path";
 import { Readable } from "node:stream";
 import { apiRequest } from "./client.js";
 import { CliError } from "./errors.js";
@@ -78,6 +78,13 @@ export interface VideoData {
   fast_start: boolean | null;
   social_compatible: boolean | null;
   compatibility_warnings: { code: string; message: string }[];
+  /** What normalize-on-ingest did; null for an MP4 uploaded without --normalize. */
+  normalization?: {
+    status: "converted" | "remuxed" | "unchanged" | "skipped";
+    from: "mp4" | "mov" | "webm" | "gif";
+    seconds?: number;
+    reason?: "too_long" | "too_large" | "limit_reached" | "unavailable" | "failed";
+  } | null;
   social_optimization: VideoSocialOptimization;
   enrichment: VideoEnrichment;
 }
@@ -91,6 +98,22 @@ export interface VideoUploadOptions {
   private?: boolean;
   signExpiresIn?: number | null;
   socialReady?: boolean;
+  /** Ask the API to make an MP4 play everywhere (MOV/WebM/GIF are always converted). */
+  normalize?: boolean;
+}
+
+/**
+ * Content-Type for a local video file, by extension. MOV and WebM are converted
+ * to MP4 by the API; a GIF only goes to the video endpoint with --normalize
+ * (otherwise it is an image upload).
+ */
+export function localVideoContentType(filePath: string, normalize = false): string | null {
+  const ext = extname(filePath).toLowerCase();
+  if (ext === ".mp4") return "video/mp4";
+  if (ext === ".mov") return "video/quicktime";
+  if (ext === ".webm") return "video/webm";
+  if (ext === ".gif" && normalize) return "image/gif";
+  return null;
 }
 
 function fileBody(filePath: string, start?: number, end?: number): ReadableStream<Uint8Array> {
@@ -110,7 +133,7 @@ export function isRemoteVideoUrl(value: string): boolean {
   }
 }
 
-/** Ask PixelVault to import an MP4 directly from a public URL. */
+/** Ask PixelVault to import a video directly from a public URL (MOV/WebM are converted to MP4). */
 export async function uploadVideoUrl(
   sourceUrl: string,
   apiKey: string,
@@ -125,12 +148,13 @@ export async function uploadVideoUrl(
       visibility: options.private ? "private" : "public",
       ...(options.signExpiresIn ? { sign_expires_in: options.signExpiresIn } : {}),
       ...(options.socialReady ? { social_ready: true } : {}),
+      ...(options.normalize ? { normalize: true } : {}),
     },
   });
   return data;
 }
 
-/** Upload one MP4 without buffering it in the CLI process. */
+/** Upload one video file without buffering it in the CLI process. */
 export async function uploadVideoFile(
   filePath: string,
   apiKey: string,
@@ -153,11 +177,12 @@ export async function uploadVideoFile(
       auth: apiKey,
       rawBody: fileBody(filePath),
       headers: {
-        "Content-Type": "video/mp4",
+        "Content-Type": localVideoContentType(filePath, true) ?? "video/mp4",
         "Content-Length": String(stat.size),
         "X-PixelVault-Filename": encodeURIComponent(filename),
         "X-PixelVault-Visibility": options.private ? "private" : "public",
         ...(options.socialReady ? { "X-PixelVault-Social-Ready": "true" } : {}),
+        ...(options.normalize ? { "X-PixelVault-Normalize": "true" } : {}),
         ...(options.signExpiresIn
           ? { "X-PixelVault-Sign-Expires-In": String(options.signExpiresIn) }
           : {}),
@@ -200,13 +225,14 @@ export async function uploadVideoFile(
       method: "POST",
       path: `/v1/videos/uploads/${uploadId}/complete`,
       auth: apiKey,
-      ...((options.signExpiresIn || options.socialReady)
+      ...((options.signExpiresIn || options.socialReady || options.normalize)
         ? {
             headers: {
               ...(options.signExpiresIn
                 ? { "X-PixelVault-Sign-Expires-In": String(options.signExpiresIn) }
                 : {}),
               ...(options.socialReady ? { "X-PixelVault-Social-Ready": "true" } : {}),
+              ...(options.normalize ? { "X-PixelVault-Normalize": "true" } : {}),
             },
           }
         : {}),

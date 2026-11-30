@@ -71,6 +71,11 @@ export default defineCommand({
     },
     describe: { type: "boolean", description: "Images: also generate an AI description in the background", default: false },
     social: { type: "boolean", description: "Video: also create a social-ready H.264/AAC copy (check it with optimize-video)", default: false },
+    normalize: {
+      type: "boolean",
+      description: "MP4 video: make it play everywhere (fast-start fix, or H.264/AAC conversion up to 60 s). MOV and WebM are always converted",
+      default: false,
+    },
     markdown: {
       type: "boolean",
       description: "Print a Markdown snippet instead of the URL (images embed; videos show the poster linked to the share page, plus an MP4 link)",
@@ -109,6 +114,7 @@ export default defineCommand({
       ...(metadata ? { metadata } : {}),
       ...(args.describe ? { describe: true } : {}),
       ...(args.social ? { social_ready: true } : {}),
+      ...(args.normalize ? { normalize: true } : {}),
     };
 
     const results: SavedMedia[] = [];

@@ -8,10 +8,32 @@ import { validateReuseOptions } from "../lib/upload-options.js";
 import { parseMetadataFlags } from "../lib/metadata.js";
 import { waitForDescription, describeSummary, type ImageDescription } from "../lib/describe.js";
 import { stdout, stderr, jsonOut } from "../lib/output.js";
-import { isRemoteVideoUrl, uploadVideoFile, uploadVideoUrl } from "../lib/video-upload.js";
+import { isRemoteVideoUrl, localVideoContentType, uploadVideoFile, uploadVideoUrl, type VideoData } from "../lib/video-upload.js";
 import { waitForVideoOptimization } from "../lib/video-optimization.js";
 import { markdownFor } from "../lib/markdown.js";
 import { CliError } from "../lib/errors.js";
+
+const SKIP_REASONS: Record<string, string> = {
+  too_long: "conversion handles clips up to 60 seconds",
+  too_large: "conversion accepts files up to 100 MB",
+  limit_reached: "the monthly video-optimization allowance is used up",
+  unavailable: "conversion is temporarily unavailable",
+  failed: "conversion failed",
+};
+
+/** One stderr line saying what normalize-on-ingest did, or null when nothing was asked or changed. */
+export function normalizationNote(video: Pick<VideoData, "normalization">): string | null {
+  const result = video.normalization;
+  if (!result) return null;
+  if (result.status === "converted") {
+    return `Converted ${result.from.toUpperCase()} to an H.264/AAC MP4 (${result.seconds ?? 0}s of video-optimization allowance).`;
+  }
+  if (result.status === "remuxed") return "Moved the MP4's index to the front so it starts playing at once (lossless).";
+  if (result.status === "skipped") {
+    return `Kept the MP4 as uploaded: ${SKIP_REASONS[result.reason ?? "failed"] ?? "it could not be normalized"}.`;
+  }
+  return null;
+}
 
 interface UploadResponse {
   data: {
@@ -81,7 +103,13 @@ export default defineCommand({
     social: {
       type: "boolean",
       description:
-        "For MP4 uploads, wait for and print a separate social-ready H.264/AAC fast-start URL; the original is preserved",
+        "For video uploads, wait for and print a separate social-ready H.264/AAC fast-start URL; the original is preserved",
+      default: false,
+    },
+    normalize: {
+      type: "boolean",
+      description:
+        "Make a video play everywhere: fix an MP4's fast start (lossless) or convert other codecs to H.264/AAC (up to 60 s), and turn a GIF into an MP4. MOV and WebM are always converted",
       default: false,
     },
     "idempotency-key": {
@@ -153,14 +181,16 @@ export default defineCommand({
     // the first, and anything a shell glob expanded to) lands in `args._`.
     const files = args._.length ? args._.map(String) : [String(args.files)];
 
-    const hasVideo = files.some(
-      (source) => isRemoteVideoUrl(source) || extname(source).toLowerCase() === ".mp4"
-    );
-    const allVideo = files.every(
-      (source) => isRemoteVideoUrl(source) || extname(source).toLowerCase() === ".mp4"
-    );
+    const isVideo = (source: string) =>
+      isRemoteVideoUrl(source) || localVideoContentType(source, Boolean(args.normalize)) !== null;
+    const hasVideo = files.some(isVideo);
+    const allVideo = files.every(isVideo);
     if (args.social && !allVideo) {
-      stderr("--social only applies to MP4 file or URL uploads.");
+      stderr("--social only applies to video (MP4, MOV, WebM) file or URL uploads.");
+      process.exit(1);
+    }
+    if (args.normalize && !allVideo) {
+      stderr("--normalize only applies to video uploads (MP4, MOV, WebM or GIF files, or video URLs).");
       process.exit(1);
     }
     if (args.branded && (args.optimized || args.social)) {
@@ -178,7 +208,7 @@ export default defineCommand({
       args.wait;
     if (hasVideo && imageOnlyOption) {
       stderr(
-        "MP4 uploads do not support folder, optimization, reuse, metadata, or AI-description options. Use --private and --expires for signed video delivery."
+        "Video uploads do not support folder, optimization, reuse, metadata, or AI-description options. Use --private and --expires for signed video delivery."
       );
       process.exit(1);
     }
@@ -206,11 +236,12 @@ export default defineCommand({
 
     for (const filePath of files) {
       try {
-        if (isRemoteVideoUrl(filePath) || extname(filePath).toLowerCase() === ".mp4") {
+        if (isVideo(filePath)) {
           const options = {
             private: Boolean(args.private),
             signExpiresIn: signExpires,
             socialReady: Boolean(args.social),
+            normalize: Boolean(args.normalize),
           };
           let video = isRemoteVideoUrl(filePath)
             ? await uploadVideoUrl(filePath, apiKey, options)
@@ -243,6 +274,8 @@ export default defineCommand({
               continue;
             }
           }
+          const note = normalizationNote(video);
+          if (note) stderr(note);
           if (!args.social && video.social_compatible === false) {
             const detail = video.compatibility_warnings.map(({ message }) => message).join(" ");
             stderr(`Video compatibility warning: ${detail || "social compatibility could not be verified."}`);
