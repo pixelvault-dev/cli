@@ -112,6 +112,9 @@ pixelvault delete img_xyz
 # Check quota before a bulk upload
 pixelvault usage
 
+# See how often your files were viewed, and on which sites
+pixelvault views --days 7
+
 # Manage API keys (secret key required)
 pixelvault keys list
 KEY=$(pixelvault keys create --label ci)   # raw key on stdout, shown once
@@ -525,6 +528,29 @@ pixelvault keys revoke key_abc123
 - **Rotate a key**: `NEW=$(pixelvault keys create --label rotated)`, switch
   `PIXELVAULT_API_KEY` to `$NEW`, then `pixelvault keys revoke <old-id>` using
   the new key. If you get locked out, use the dashboard's Regenerate.
+
+### Views
+
+How often the project's files were viewed: the total against the period
+before, the sites and countries views came from, and the most viewed files.
+Needs a **secret** key.
+
+```bash
+pixelvault views                      # last 30 days
+pixelvault views --days 7             # 7, 30 or 90 (90 needs Starter or Pro)
+pixelvault views --file img_abc123    # one file
+pixelvault views --json               # the API `data` object (daily series included)
+```
+
+- A view is a file delivered by the CDN. Loads from PixelVault's own pages
+  (the dashboard, share pages) don't count, and counts are estimates from
+  sampled traffic, so read them as "about".
+- `direct` is views with no referring site (links opened directly, apps);
+  `other` is sites past the top 10 and referrers that can't be named.
+- Per-file counts start on 2026-12-05 (`per_file_since`).
+- 90 days on the free plan fails with `views_history_requires_paid_plan`.
+  Reports are cached for up to an hour.
+- The dashboard's Views page shows the same report.
 
 ### Custom Domains
 
