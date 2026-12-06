@@ -363,12 +363,17 @@ remain unsupported.
 pixelvault generate "flat vector hero, a robot at a laptop, no text"   # prints the hosted URL
 pixelvault generate a red bicycle --optimized         # unquoted words work; print the WebP/AVIF URL
 pixelvault generate "an og card" --model lucid-origin # Leonardo model (20 credits, paid plans)
+pixelvault generate "a logo" --model gpt-image-2  # GPT Image 2 (190 credits, ~90 s)
 pixelvault generate "a lake" --delete-after 1h        # auto-delete the image
 pixelvault generate "a lake" --private --expires 12h  # signed link
 ```
 
-Spends credits from your monthly grant: free 10 (`flux-1-schnell` only), Starter 300, Pro 1,500. `flux-1-schnell`
-and the SDXL models cost 1 credit, the Leonardo models (`lucid-origin`, `phoenix-1.0`) cost 20. A failed
+Spends credits from your monthly grant: free 10 (`flux-1-schnell` only), Starter 300, Pro 1,500. Credits per image:
+`flux-1-schnell` (default) and the SDXL models (`sdxl-lightning`, `sdxl-base`) 1, the Leonardo models (`lucid-origin`,
+`phoenix-1.0`) 20, `nano-banana-2-lite` and `nano-banana-2.1` 30, `nano-banana` 35, `nano-banana-2` 60,
+`nano-banana-pro` 115, `gpt-image-2` 190. Every model except the default needs a paid plan, and all output 1024×1024.
+Most models take 3–15 s; `gpt-image-2` takes ~90 s, so let it run (don't retry a slow generate: it charges again).
+The premium models (Nano Banana, GPT Image) are capped at 1,000 credits/day per account (429 with `Retry-After`). A failed
 generation is refunded. stdout is just the URL (or `--json` for the full response); the credits used and left go to
 stderr. Needs a secret key and a verified email. `pixelvault usage` shows your credits.
 
