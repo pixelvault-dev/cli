@@ -120,6 +120,9 @@ pixelvault keys list
 KEY=$(pixelvault keys create --label ci)   # raw key on stdout, shown once
 pixelvault keys revoke key_abc123
 
+# Publishable (browser, upload-only) keys for the paste widget
+pixelvault keys publishable create --origins https://app.example.com,http://localhost:3000
+
 # Attach a custom domain to the active project
 pixelvault domains add media.example.com
 pixelvault domains refresh dom_abc123
@@ -198,6 +201,7 @@ npx pixelvault-cli upload build-output.png
 | `export` | Export all project media and derived artifacts with a manifest |
 | `usage` | Show plan, period, storage/upload/bandwidth usage and limits, and AI generation credits |
 | `keys list\|create\|revoke` | List, create, and revoke the project's secret API keys |
+| `keys publishable list\|create\|update\|delete` | Manage publishable (`pv_pub_`) browser keys and their allowed origins |
 | `presets list\|set\|delete\|strict` | Manage custom named transform presets (`?size=<name>`) and toggle strict transform mode |
 | `domains list\|add\|refresh\|delete` | Manage the active project's custom domain and inspect account plan capacity |
 | `share-link create\|list\|revoke` | Create, list, and revoke password-protected links to private images and MP4s (Starter/Pro) |
@@ -528,11 +532,35 @@ pixelvault keys revoke key_abc123
   shown again: store it in a secret manager and never commit it or log it.
   `--json` prints the whole data object instead.
 - Limits: max 25 keys per project; 20 key changes per hour (429 includes
-  `Retry-After`). Only secret keys can be revoked, and the key making the
-  request cannot revoke itself.
+  `Retry-After`). Only secret keys can be revoked with `keys revoke`, and the
+  key making the request cannot revoke itself.
 - **Rotate a key**: `NEW=$(pixelvault keys create --label rotated)`, switch
   `PIXELVAULT_API_KEY` to `$NEW`, then `pixelvault keys revoke <old-id>` using
   the new key. If you get locked out, use the dashboard's Regenerate.
+
+#### Publishable keys
+
+Publishable keys (`pv_pub_...`) are for browser code such as the
+[paste-and-host widget](https://pixelvault.dev/docs/paste/): they can only
+upload images, and only from the origins you allow, so they are safe to ship in
+a page. Managing them needs a secret key.
+
+```bash
+pixelvault keys publishable list         # id, prefix, label, origins, last used, recently blocked origins
+PUB=$(pixelvault keys publishable create --origins https://app.example.com --label docs)
+pixelvault keys publishable update key_abc123 --origins https://app.example.com,https://www.example.com
+pixelvault keys publishable update key_abc123 --clear-label
+pixelvault keys publishable delete key_abc123
+```
+
+- `--origins` is a comma-separated list of 1-20 bare origins (scheme, host,
+  optional port; HTTPS, or `http` for `localhost`, `127.0.0.1` and `[::1]`).
+- `create` prints only the raw key on stdout; it is shown once.
+- `update --origins` replaces the whole allowlist but keeps the key, so pages
+  already using it keep working. Origins you add are cleared from the
+  "blocked recently" list, which shows where refused uploads came from.
+- `delete` stops uploads with that key at once. Publishable keys count toward
+  the 25 keys per project.
 
 ### Views
 

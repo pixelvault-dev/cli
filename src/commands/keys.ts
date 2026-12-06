@@ -41,7 +41,7 @@ export function explainKeyError(err: unknown): never {
         );
       case "not_found":
         throw new CliError(
-          "Key not found. Only secret keys can be revoked; check the id with `pixelvault keys list`.",
+          "Key not found. Only secret keys can be revoked here (publishable keys: `pixelvault keys publishable delete <id>`); check the id with `pixelvault keys list`.",
           1
         );
       case "validation_error":
@@ -192,7 +192,12 @@ const revoke = defineCommand({
 export default defineCommand({
   meta: {
     name: "keys",
-    description: "Manage API keys (list, create, revoke)",
+    description: "Manage API keys (list, create, revoke) and publishable browser keys (publishable ...)",
   },
-  subCommands: { list, create, revoke },
+  subCommands: {
+    list,
+    create,
+    revoke,
+    publishable: () => import("./publishable-keys.js").then((m) => m.default),
+  },
 });
