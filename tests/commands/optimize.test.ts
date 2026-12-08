@@ -38,15 +38,16 @@ async function noisyJpeg(width = 900, height = 700): Promise<Buffer> {
 async function run(rawArgs: string[]) {
   const out: string[] = [];
   const err: string[] = [];
-  vi.spyOn(process.stdout, "write").mockImplementation((c: any) => (out.push(String(c)), true));
-  vi.spyOn(process.stderr, "write").mockImplementation((c: any) => (err.push(String(c)), true));
+  const outSpy = vi.spyOn(process.stdout, "write").mockImplementation((c: any) => (out.push(String(c)), true));
+  const errSpy = vi.spyOn(process.stderr, "write").mockImplementation((c: any) => (err.push(String(c)), true));
   let thrown: unknown;
   try {
     await runCommand(optimizeCmd, { rawArgs });
   } catch (e) {
     thrown = e;
   }
-  vi.restoreAllMocks();
+  outSpy.mockRestore();
+  errSpy.mockRestore();
   return { out: out.join(""), err: err.join(""), thrown, exitCode: process.exitCode };
 }
 
@@ -239,5 +240,191 @@ describe("optimize command (integration)", () => {
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed[0].status).toBe("optimized");
     expect(readdirSync(dir)).toEqual(["a.jpg"]); // dry run wrote nothing
+  });
+});
+
+describe("optimize command (remote mode)", () => {
+  const originalFetch = globalThis.fetch;
+  const origKey = process.env.PIXELVAULT_API_KEY;
+  const origUrl = process.env.PIXELVAULT_API_URL;
+
+  beforeEach(() => {
+    process.env.PIXELVAULT_API_KEY = "pv_live_test";
+    process.env.PIXELVAULT_API_URL = "https://api.test.pixelvault.dev";
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    if (origKey === undefined) delete process.env.PIXELVAULT_API_KEY;
+    else process.env.PIXELVAULT_API_KEY = origKey;
+    if (origUrl === undefined) delete process.env.PIXELVAULT_API_URL;
+    else process.env.PIXELVAULT_API_URL = origUrl;
+  });
+
+  it("img_* ID auto-enters remote mode, posts JSON { id }, and prints optimized_url", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            id: "img_abc123",
+            original_url: "https://img.pixelvault.dev/proj_1/img_abc123.png",
+            optimized_url: "https://img.pixelvault.dev/proj_1/img_abc123.png?fmt=webp&q=75&metadata=none",
+            original_bytes: 100_000,
+            optimized_bytes: 25_000,
+            savings_bytes: 75_000,
+            savings_percent: 75,
+            content_type: "image/webp",
+            already_optimal: false,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const res = await run(["img_abc123"]);
+    expect(res.thrown).toBeUndefined();
+    expect(res.exitCode).toBeUndefined();
+    expect(res.out.trim()).toBe("https://img.pixelvault.dev/proj_1/img_abc123.png?fmt=webp&q=75&metadata=none");
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.test.pixelvault.dev/v1/images/optimize");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ id: "img_abc123" });
+  });
+
+  it("https:// URL auto-enters remote mode and posts JSON { url }", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            id: "img_url1",
+            original_url: "https://img.pixelvault.dev/proj_1/img_url1.png",
+            optimized_url: "https://img.pixelvault.dev/proj_1/img_url1.png?fmt=webp&q=75&metadata=none",
+            original_bytes: 40_000,
+            optimized_bytes: 10_000,
+            savings_bytes: 30_000,
+            savings_percent: 75,
+            content_type: "image/webp",
+            already_optimal: false,
+          },
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const res = await run(["https://example.com/hero.png", "--format", "webp", "--quality", "85"]);
+    expect(res.thrown).toBeUndefined();
+    expect(res.out.trim()).toBe("https://img.pixelvault.dev/proj_1/img_url1.png?fmt=webp&q=75&metadata=none");
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      url: "https://example.com/hero.png",
+      format: "webp",
+      quality: 85,
+    });
+  });
+
+  it("local file with --remote sends raw image/* bytes and query params", async () => {
+    const src = join(dir, "hero.png");
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    writeFileSync(src, pngBytes);
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            id: "img_up1",
+            original_url: "https://img.pixelvault.dev/proj_1/img_up1.png",
+            optimized_url: "https://img.pixelvault.dev/proj_1/img_up1.png?w=1200&fmt=avif&q=75&segment=foreground&metadata=none",
+            original_bytes: 8,
+            optimized_bytes: 4,
+            savings_bytes: 4,
+            savings_percent: 50,
+            content_type: "image/avif",
+            already_optimal: false,
+          },
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const res = await run([src, "--remote", "--format", "avif", "--quality", "75", "--max-width", "1200", "--remove-bg"]);
+    expect(res.thrown).toBeUndefined();
+    expect(res.out.trim()).toBe(
+      "https://img.pixelvault.dev/proj_1/img_up1.png?w=1200&fmt=avif&q=75&segment=foreground&metadata=none"
+    );
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const parsedUrl = new URL(url);
+    expect(parsedUrl.pathname).toBe("/v1/images/optimize");
+    expect(parsedUrl.searchParams.get("format")).toBe("avif");
+    expect(parsedUrl.searchParams.get("quality")).toBe("75");
+    expect(parsedUrl.searchParams.get("width")).toBe("1200");
+    expect(parsedUrl.searchParams.get("segment")).toBe("foreground");
+    expect((init.headers as Record<string, string>)["Content-Type"]).toBe("image/png");
+    expect((init.headers as Record<string, string>)["X-PixelVault-Filename"]).toBe("hero.png");
+    expect(Buffer.from(init.body as Uint8Array).equals(pngBytes)).toBe(true);
+  });
+
+  it("local file with --remote -o writes binary bytes and reads X-PixelVault-* headers", async () => {
+    const src = join(dir, "in.jpg");
+    const outPath = join(dir, "out", "optimized.webp");
+    writeFileSync(src, Buffer.from([0xff, 0xd8, 0xff]));
+    const outPayload = Buffer.from("RIFFWEBP");
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(outPayload, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/webp",
+          "X-PixelVault-Image-Id": "img_bin1",
+          "X-PixelVault-Original-Bytes": "1000",
+          "X-PixelVault-Optimized-Bytes": String(outPayload.length),
+          "X-PixelVault-Savings-Percent": "82.4",
+          "X-PixelVault-Url": "https://img.pixelvault.dev/proj_1/img_bin1.png?fmt=webp&q=75&metadata=none",
+          "X-PixelVault-Already-Optimal": "false",
+        },
+      })
+    );
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const res = await run([src, "--remote", "-o", outPath, "--json"]);
+    expect(res.thrown).toBeUndefined();
+    expect(readFileSync(outPath).equals(outPayload)).toBe(true);
+
+    const parsed = JSON.parse(res.out);
+    expect(parsed).toEqual([
+      {
+        input: src,
+        output: outPath,
+        status: "optimized",
+        input_bytes: 1000,
+        output_bytes: outPayload.length,
+        saved_percent: 82,
+        url: "https://img.pixelvault.dev/proj_1/img_bin1.png?fmt=webp&q=75&metadata=none",
+        id: "img_bin1",
+        already_optimal: false,
+      },
+    ]);
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect((init.headers as Record<string, string>)["Accept"]).toBe("image/*");
+  });
+
+  it("validates remote and local flag combinations cleanly", async () => {
+    const dryRunRes = await run(["img_abc", "--dry-run"]);
+    expect(String(dryRunRes.thrown)).toMatch(/--dry-run cannot be used in remote mode/);
+
+    const localRemoveBg = await run([join(dir, "a.png"), "--remove-bg"]);
+    expect(String(localRemoveBg.thrown)).toMatch(/require --remote/);
+
+    const multiOutput = await run(["img_a", "img_b", "-o", join(dir, "out.webp")]);
+    expect(String(multiOutput.thrown)).toMatch(/single input/);
+
+    const badQuality = await run(["img_a", "--quality", "80"]);
+    expect(String(badQuality.thrown)).toMatch(/auto, 60, 75, 85/);
   });
 });

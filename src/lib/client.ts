@@ -51,9 +51,9 @@ export class ApiRequestError extends CliError {
   }
 }
 
-export async function apiRequest<T>(
+export async function apiRawRequest(
   options: RequestOptions & { auth?: string }
-): Promise<T> {
+): Promise<Response> {
   const baseUrl = getApiUrl();
   const url = `${baseUrl}${options.path}`;
 
@@ -116,5 +116,12 @@ export async function apiRequest<T>(
     );
   }
 
+  return res;
+}
+
+export async function apiRequest<T>(
+  options: RequestOptions & { auth?: string }
+): Promise<T> {
+  const res = await apiRawRequest(options);
   return (await res.json()) as T;
 }

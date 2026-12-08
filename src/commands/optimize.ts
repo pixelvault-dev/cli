@@ -13,7 +13,7 @@ import {
   existsSync,
 } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
-import { apiRequest } from "../lib/client.js";
+import { apiRawRequest, apiRequest } from "../lib/client.js";
 import { requireApiKey } from "../lib/config.js";
 import { CliError } from "../lib/errors.js";
 import { stdout, stderr, jsonOut, formatBytes } from "../lib/output.js";
@@ -28,10 +28,37 @@ import {
 } from "../lib/optimize.js";
 
 const FORMATS: OutFormat[] = ["keep", "webp", "avif", "jpg", "png"];
+const REMOTE_FORMATS = ["auto", "webp", "avif", "jpg", "png"] as const;
+const REMOTE_QUALITIES = ["auto", "60", "75", "85"] as const;
 const OWNED = /\.optimized$/i; // stem of files this command writes beside the original
+
+const REMOTE_MIME_BY_EXT: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  avif: "image/avif",
+  gif: "image/gif",
+  svg: "image/svg+xml",
+};
 
 interface UploadResponse {
   data: { id: string; url: string; optimized_url?: string };
+}
+
+interface RemoteOptimizeResponse {
+  data: {
+    id: string;
+    original_url: string;
+    optimized_url: string;
+    branded_url?: string;
+    original_bytes: number;
+    optimized_bytes: number;
+    savings_bytes: number;
+    savings_percent: number;
+    content_type: string;
+    already_optimal: boolean;
+  };
 }
 
 export interface Item {
@@ -65,6 +92,26 @@ interface Row {
   saved_percent: number;
   url?: string;
   upload_error?: string;
+  id?: string;
+  already_optimal?: boolean;
+}
+
+function isRemoteTarget(target: string): boolean {
+  return /^img_[a-z0-9]+$/i.test(target) || /^https?:\/\//i.test(target);
+}
+
+function inferRemoteMime(path: string): string | null {
+  const ext = extname(path).slice(1).toLowerCase();
+  return REMOTE_MIME_BY_EXT[ext] ?? null;
+}
+
+function parseRemoteQuality(raw: unknown): "auto" | 60 | 75 | 85 | undefined {
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  const val = String(raw).trim().toLowerCase();
+  if (!(REMOTE_QUALITIES as readonly string[]).includes(val)) {
+    throw new CliError(`--quality must be one of: ${REMOTE_QUALITIES.join(", ")} in remote mode.`);
+  }
+  return val === "auto" ? "auto" : (Number(val) as 60 | 75 | 85);
 }
 
 /** Parse a positive-integer flag, or undefined when unset. */
@@ -223,25 +270,23 @@ export default defineCommand({
   meta: {
     name: "optimize",
     description:
-      "Compress images locally (no account needed): resize, convert, strip metadata. Never writes a file bigger than the original",
+      "Compress images locally (no account needed) or remotely via POST /v1/images/optimize (--remote, image ID, or URL)",
   },
   args: {
     files: {
       type: "positional",
-      description: "Image files (or directories with --recursive)",
+      description: "Image files, directories (--recursive), hosted image IDs (img_*), or URLs",
       required: true,
     },
     format: {
       type: "string",
-      description: "Output format: keep (default), webp, avif, jpg, png",
-      default: "keep",
+      description: "Output format: keep (local default), auto (remote), webp, avif, jpg, png",
     },
     "max-width": { type: "string", description: "Downscale to at most this width in px (never upscales)" },
     "max-height": { type: "string", description: "Downscale to at most this height in px (never upscales)" },
     quality: {
       type: "string",
-      description: "JPEG/WebP/AVIF quality 1-100 (default 80). PNG output is always lossless",
-      default: "80",
+      description: "Local: 1-100 (default 80). Remote: auto, 60, 75 (default), or 85",
     },
     "keep-metadata": {
       type: "boolean",
@@ -262,10 +307,50 @@ export default defineCommand({
         "Upload the optimized image and print its CDN URL (needs an API key). Local files are written only with --out-dir/--in-place",
       default: false,
     },
+    remote: {
+      type: "boolean",
+      description: "Optimize via POST /v1/images/optimize on PixelVault (auto-enabled for img_* IDs and URLs)",
+      default: false,
+    },
+    "remove-bg": {
+      type: "boolean",
+      description: "Remove background (remote mode only, sends segment=foreground)",
+      default: false,
+    },
+    background: {
+      type: "string",
+      description: "Background color fill for transparent/cut-out images (remote mode only)",
+    },
+    fit: {
+      type: "string",
+      description: "Resize fit mode: scale-down, contain, cover, crop, pad (remote mode only)",
+    },
+    gravity: {
+      type: "string",
+      description: "Crop gravity: auto, face, left, right, top, bottom (remote mode only)",
+    },
+    output: {
+      type: "string",
+      alias: "o",
+      description: "Download optimized bytes to this path (remote mode, single input only)",
+    },
     json: { type: "boolean", description: "Output a JSON report (always an array)", default: false },
   },
   async run({ args }) {
-    const format = String(args.format) as OutFormat;
+    const paths = args._.length ? args._.map(String) : [String(args.files)];
+    const outputPath = args.output ? String(args.output) : undefined;
+    const isRemote = Boolean(args.remote) || paths.some(isRemoteTarget);
+
+    if (isRemote) {
+      await runRemoteOptimize(args, paths, outputPath);
+      return;
+    }
+
+    if (args["remove-bg"] || args.background || args.fit || args.gravity || outputPath) {
+      throw new CliError("--remove-bg, --background, --fit, --gravity, and --output/-o require --remote (or an img_*/URL target).");
+    }
+
+    const format = (args.format ? String(args.format) : "keep") as OutFormat;
     if (!FORMATS.includes(format)) {
       throw new CliError(`--format must be one of: ${FORMATS.join(", ")}.`);
     }
@@ -285,7 +370,6 @@ export default defineCommand({
     if (host && dryRun) throw new CliError("--host can't be combined with --dry-run (it would upload).");
     const apiKey = host ? requireApiKey() : undefined;
 
-    const paths = args._.length ? args._.map(String) : [String(args.files)];
     const items = collectItems(paths, Boolean(args.recursive), outDir);
     if (items.length === 0) throw new CliError("No supported images found (jpg, png, webp, avif).");
 
@@ -411,3 +495,188 @@ export default defineCommand({
     if (failures) process.exitCode = 1;
   },
 });
+
+async function runRemoteOptimize(
+  args: Record<string, unknown>,
+  paths: string[],
+  outputPath?: string
+): Promise<void> {
+  if (args["dry-run"]) throw new CliError("--dry-run cannot be used in remote mode.");
+  if (args["in-place"]) throw new CliError("--in-place cannot be used in remote mode.");
+  if (args.recursive) throw new CliError("--recursive cannot be used in remote mode.");
+  if (args["out-dir"]) throw new CliError("--out-dir cannot be used in remote mode.");
+  if (outputPath && paths.length > 1) {
+    throw new CliError("--output can only be used with a single input.");
+  }
+
+  const format = args.format ? String(args.format).trim().toLowerCase() : undefined;
+  if (format !== undefined && !(REMOTE_FORMATS as readonly string[]).includes(format)) {
+    throw new CliError(`--format must be one of: ${REMOTE_FORMATS.join(", ")} in remote mode.`);
+  }
+  const quality = parseRemoteQuality(args.quality);
+  const width = parsePositiveInt("--max-width", args["max-width"]);
+  const height = parsePositiveInt("--max-height", args["max-height"]);
+  const fit = args.fit ? String(args.fit).trim() : undefined;
+  const gravity = args.gravity ? String(args.gravity).trim() : undefined;
+  const segment = args["remove-bg"] ? "foreground" : undefined;
+  const background = args.background ? String(args.background).trim() : undefined;
+  const stripMetadata = args["keep-metadata"] ? false : undefined;
+
+  const apiKey = requireApiKey();
+
+  const sharedOptions: Record<string, unknown> = {};
+  if (format !== undefined) sharedOptions.format = format;
+  if (quality !== undefined) sharedOptions.quality = quality;
+  if (width !== undefined) sharedOptions.width = width;
+  if (height !== undefined) sharedOptions.height = height;
+  if (fit !== undefined) sharedOptions.fit = fit;
+  if (gravity !== undefined) sharedOptions.gravity = gravity;
+  if (segment !== undefined) sharedOptions.segment = segment;
+  if (background !== undefined) sharedOptions.background = background;
+  if (stripMetadata === false) sharedOptions.strip_metadata = false;
+
+  const buildQueryString = (): string => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(sharedOptions)) {
+      if (v !== undefined) qs.set(k, String(v));
+    }
+    const str = qs.toString();
+    return str ? `?${str}` : "";
+  };
+
+  const rows = await pool(paths, 2, async (target): Promise<Row> => {
+    const row: Row = {
+      input: target,
+      output: null,
+      status: "error",
+      input_bytes: 0,
+      output_bytes: 0,
+      saved_percent: 0,
+    };
+
+    try {
+      const isId = /^img_[a-z0-9]+$/i.test(target);
+      const isUrl = /^https?:\/\//i.test(target);
+
+      let requestPath = "/v1/images/optimize";
+      let body: Record<string, unknown> | undefined;
+      let rawBody: BodyInit | undefined;
+      const headers: Record<string, string> = {};
+
+      if (isId) {
+        body = { id: target, ...sharedOptions };
+      } else if (isUrl) {
+        body = { url: target, ...sharedOptions };
+      } else {
+        let st;
+        try {
+          st = statSync(target);
+        } catch {
+          throw new CliError(`No such file: ${target}`);
+        }
+        if (st.isDirectory()) {
+          throw new CliError(`${target} is a directory. Remote optimization accepts image files, img_* IDs, or URLs.`);
+        }
+        if (st.size > MAX_INPUT_BYTES) {
+          throw new CliError(`file is over ${MAX_INPUT_BYTES / 1024 / 1024} MB`);
+        }
+        const mime = inferRemoteMime(target);
+        if (!mime) {
+          throw new CliError(`Unsupported file extension for remote optimization: ${target}`);
+        }
+        const bytes = readFileSync(target);
+        requestPath = `/v1/images/optimize${buildQueryString()}`;
+        rawBody = new Uint8Array(bytes);
+        headers["Content-Type"] = mime;
+        headers["X-PixelVault-Filename"] = basename(target);
+      }
+
+      if (outputPath) {
+        headers["Accept"] = "image/*";
+        const res = await apiRawRequest({
+          method: "POST",
+          path: requestPath,
+          auth: apiKey,
+          body,
+          rawBody,
+          headers,
+        });
+        const outBytes = Buffer.from(await res.arrayBuffer());
+        writeAtomic(outputPath, outBytes);
+
+        const origHeader = Number(res.headers.get("X-PixelVault-Original-Bytes"));
+        const optHeader = Number(res.headers.get("X-PixelVault-Optimized-Bytes"));
+        const savedHeader = Number(res.headers.get("X-PixelVault-Savings-Percent"));
+        const urlHeader = res.headers.get("X-PixelVault-Url") ?? undefined;
+        const idHeader = res.headers.get("X-PixelVault-Image-Id") ?? undefined;
+        const alreadyOptimal = res.headers.get("X-PixelVault-Already-Optimal") === "true";
+
+        row.status = "optimized";
+        row.output = outputPath;
+        row.url = urlHeader;
+        if (idHeader) row.id = idHeader;
+        row.input_bytes = Number.isFinite(origHeader) && origHeader > 0 ? origHeader : outBytes.length;
+        row.output_bytes = Number.isFinite(optHeader) && optHeader > 0 ? optHeader : outBytes.length;
+        row.saved_percent = Number.isFinite(savedHeader)
+          ? Math.round(savedHeader)
+          : savedPercent(row.input_bytes, row.output_bytes);
+        row.already_optimal = alreadyOptimal;
+      } else {
+        const res = await apiRequest<RemoteOptimizeResponse>({
+          method: "POST",
+          path: requestPath,
+          auth: apiKey,
+          body,
+          rawBody,
+          headers,
+        });
+        const d = res.data;
+        row.status = "optimized";
+        row.id = d.id;
+        row.url = d.branded_url ?? d.optimized_url;
+        row.input_bytes = d.original_bytes;
+        row.output_bytes = d.optimized_bytes;
+        row.saved_percent = Math.round(d.savings_percent);
+        row.already_optimal = d.already_optimal;
+      }
+    } catch (err) {
+      row.status = "error";
+      row.reason = err instanceof Error ? err.message : String(err);
+    }
+    return row;
+  });
+
+  let totalBefore = 0;
+  let totalAfter = 0;
+  let failures = 0;
+  for (const r of rows) {
+    if (r.status === "error") {
+      failures++;
+      stderr(`Failed ${r.input}: ${r.reason}`);
+      continue;
+    }
+    totalBefore += r.input_bytes;
+    totalAfter += r.output_bytes;
+    const targetLabel = outputPath ? r.output : r.url;
+    const suffix = r.already_optimal ? " (already optimal)" : "";
+    stderr(
+      `Optimized ${r.input} → ${targetLabel}  ${formatBytes(r.input_bytes)} → ${formatBytes(r.output_bytes)} (-${r.saved_percent}%)${suffix}`
+    );
+  }
+  if (rows.length > 1) {
+    stderr(`Total: ${formatBytes(totalBefore)} → ${formatBytes(totalAfter)} (-${savedPercent(totalBefore, totalAfter)}%)`);
+    if (failures) stderr(`${failures} of ${rows.length} failed.`);
+  }
+
+  if (args.json) {
+    jsonOut(rows);
+  } else {
+    for (const r of rows) {
+      if (r.status === "error") continue;
+      const line = outputPath ? (r.output ?? r.url) : (r.url ?? r.output);
+      if (line) stdout(line);
+    }
+  }
+
+  if (failures) process.exitCode = 1;
+}
