@@ -20,16 +20,13 @@ npx pixelvault-cli upload photo.jpg
 ## Quick Start
 
 ```bash
-# Create an account (prompts for email + optional password)
-pixelvault register
-
-# Non-interactive / agent signup — no password, key saved automatically
-pixelvault register --email you@example.com --passwordless
-
-# Already have an account (including GitHub/Google sign-up)? Sign in with an
-# emailed 6-digit code instead of registering again
+# Get an API key: emails a 6-digit code, and creates a free account if the
+# address has none (GitHub/Google sign-ups sign in the same way)
 pixelvault login --email you@example.com              # sends the code
 pixelvault login --email you@example.com --code 123456 # saves an API key
+
+# Or create an account interactively (prompts for email + optional password)
+pixelvault register
 
 # Upload an image — prints the URL to stdout
 pixelvault upload screenshot.png
@@ -179,8 +176,8 @@ npx pixelvault-cli upload build-output.png
 
 | Command | Description |
 |---------|-------------|
-| `register` | Create a new account |
-| `login` | Sign in to an existing account: emails a 6-digit code (finish with `--code`), or `--password` |
+| `login` | Get an API key: emails a 6-digit code (finish with `--code`) and creates the account if the email has none, or sign in with `--password` |
+| `register` | Create a new account (interactive; agents should use `login --email`) |
 | `upload <files-or-urls...>` | Upload images, PDFs, MP4/MOV/WebM files, or public video URLs (prints URLs to stdout, or `--markdown`) |
 | `save <urls-or-files...>` | Keep a link that will expire (an AI result) or a file up to 10 MB at a permanent URL, whatever the type (prints URLs, or `--markdown`) |
 | `generate <prompt>` | Generate an image from a prompt and host it (prints the URL; spends monthly AI credits) |

@@ -46,7 +46,7 @@ export default defineCommand({
   meta: {
     name: "login",
     description:
-      "Sign in to an existing account. Without --password, emails a 6-digit sign-in code (works for GitHub/Google sign-ups too)",
+      "Sign in, or create a free account if the email has none. Without --password, emails a 6-digit sign-in code (works for GitHub/Google sign-ups too)",
   },
   args: {
     email: {

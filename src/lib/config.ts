@@ -54,7 +54,7 @@ export function requireApiKey(): string {
   const key = getApiKey();
   if (!key) {
     throw new Error(
-      "Not authenticated. Run `pixelvault register` or `pixelvault login`, or set PIXELVAULT_API_KEY."
+      "Not authenticated. Run `pixelvault login --email <email>` (emails a sign-in code; creates the account if needed), or set PIXELVAULT_API_KEY."
     );
   }
   return key;

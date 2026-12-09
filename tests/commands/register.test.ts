@@ -104,3 +104,29 @@ describe("register command — existing account", () => {
     expect(updateConfig).not.toHaveBeenCalled();
   });
 });
+
+describe("register command — signup brake", () => {
+  it("points to code sign-in when the network already created an account this hour", async () => {
+    apiRequest
+      .mockReset()
+      .mockRejectedValue(
+        new ApiRequestError("A passwordless account was already created from this network in the last hour.", 429, "agent_signup_limit")
+      );
+    updateConfig.mockReset();
+    await expect(run({ email: "new@example.com", passwordless: true })).rejects.toThrow(
+      "pixelvault login --email new@example.com"
+    );
+    expect(updateConfig).not.toHaveBeenCalled();
+  });
+
+  it("also says when register can be retried, from Retry-After", async () => {
+    apiRequest
+      .mockReset()
+      .mockRejectedValue(
+        new ApiRequestError("A passwordless account was already created from this network in the last hour.", 429, "agent_signup_limit", "1800")
+      );
+    await expect(run({ email: "new@example.com", passwordless: true })).rejects.toThrow(
+      "retry `register` in 1800 seconds"
+    );
+  });
+});
