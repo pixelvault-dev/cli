@@ -154,6 +154,16 @@ describe("migrations commands", () => {
     expect(err).toContain("pixelvault migrations get");
   });
 
+  it("keeps cancellation settlement visible without issuing another mutation", async () => {
+    const state = { ...job, status: "cancelled", settling: true };
+    const request = respond(state);
+    await run("cancel", job.id);
+    expect(JSON.parse(out)).toEqual(state);
+    expect(err).toContain("until settling=false");
+    expect(err).toContain("do not retry");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it("returns every successful mapping alias unchanged", async () => {
     const mapping = { job_id: job.id, project_id: job.project_id, website_url: job.website_url, items: asset.source_urls.map((source_url) => ({ source_url, url: asset.url, id: asset.image_id, filename: asset.filename })) };
     const request = respond(mapping);

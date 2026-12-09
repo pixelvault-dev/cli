@@ -68,7 +68,9 @@ function jobOutput(job: MigrationJob): void {
   // Quote opaque server IDs so the suggested command remains safe to paste.
   const quotedId = `'${job.id.replaceAll("'", "'\\''")}'`;
   stderr(`Migration ${job.id}: ${job.status}. Inspect results: pixelvault migrations get ${quotedId}`);
-  if (job.status === "ready") {
+  if (job.settling === true) {
+    stderr("An in-flight operation is still settling. Keep reading the job until settling=false, even after cancellation; do not retry or treat results as final yet.");
+  } else if (job.status === "ready") {
     stderr("Review the assets, then import explicit IDs with --asset-ids and --confirm-rights.");
   } else if (job.status === "completed") {
     stderr(`Completed does not mean every selected asset succeeded. Review asset errors; get replacements with pixelvault migrations prompt ${quotedId}`);

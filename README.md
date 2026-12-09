@@ -249,6 +249,9 @@ be `scanning`, `ready`, `importing`, `completed`, `cancelled`, or `failed`.
 asset's status and error before treating the migration as successful. Retry keeps
 successful imports and only retries failed or unfinished selections; cancel does
 not delete successful imports.
+Keep reading while `settling: true`, even after cancellation: an in-flight
+operation can still add a successful result. Wait for `settling: false` before
+retrying or treating the results as final.
 
 Import requires 1–200 distinct, explicit comma-separated asset IDs and the literal
 `--confirm-rights` flag. There is no automatic “select all.” Invalid consent,
