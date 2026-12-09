@@ -107,10 +107,11 @@ export default defineCommand({
       // account too and has no such brake, so it is the way forward for an
       // agent on a shared network.
       if (err instanceof ApiRequestError && err.code === "agent_signup_limit") {
+        const retry = err.retryAfter ? ` Or retry \`register\` in ${err.retryAfter} seconds.` : "";
         throw new CliError(
           `Too many new accounts from this network in the last hour. ` +
             `Sign in with an emailed 6-digit code instead; it creates the account if ${email} has none: ` +
-            `pixelvault login --email ${email}`,
+            `pixelvault login --email ${email}.${retry}`,
           1
         );
       }
