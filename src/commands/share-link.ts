@@ -78,8 +78,16 @@ async function resolvePassword(args: { password?: string; "password-stdin"?: boo
 function explainShareLinkError(error: unknown): never {
   if (error instanceof ApiRequestError) {
     switch (error.code) {
-      case "share_links_require_paid_plan":
-        throw new CliError(`${error.message} Run \`pixelvault upgrade starter\` to get a checkout URL.`, 1);
+      case "share_link_limit_reached":
+        throw new CliError(
+          `${error.message} Revoke one with \`pixelvault share-link revoke <id>\`, or run \`pixelvault upgrade personal\` for unlimited links.`,
+          1,
+        );
+      case "share_link_expiry_requires_paid_plan":
+        throw new CliError(
+          `${error.message} Use --expires 7d or shorter, or run \`pixelvault upgrade personal\` for links up to 90 days.`,
+          1,
+        );
       case "share_link_management_forbidden":
         throw new CliError(
           "Share links need a secret key (pv_live_...); publishable keys are not allowed.",
@@ -104,7 +112,7 @@ const create = defineCommand({
     asset: { type: "positional", description: "Private image (img_...) or MP4 (vid_...) asset id", required: true },
     password: { type: "string", description: "Link password, 8-128 characters (prefer --password-stdin)" },
     "password-stdin": { type: "boolean", description: "Read the password from the first line of stdin", default: false },
-    expires: { type: "string", description: "Link lifetime: 1h, 1d, 7d (default), 30d or 90d" },
+    expires: { type: "string", description: "Link lifetime: 1h, 1d, 7d (default), 30d or 90d (30d and 90d need Personal or Studio)" },
     json: { type: "boolean", description: "Output as JSON", default: false },
   },
   async run({ args }) {
@@ -197,6 +205,10 @@ const revoke = defineCommand({
 });
 
 export default defineCommand({
-  meta: { name: "share-link", description: "Manage password-protected share links (Starter and Pro)" },
+  meta: {
+    name: "share-link",
+    description:
+      "Manage password-protected share links (Free: 3 active, up to 7 days; Personal and Studio: unlimited, up to 90 days)",
+  },
   subCommands: { create, list, revoke },
 });

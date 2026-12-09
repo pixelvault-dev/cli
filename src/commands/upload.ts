@@ -135,7 +135,7 @@ export default defineCommand({
     describe: {
       type: "boolean",
       description:
-        "Generate an AI description (alt text, caption, OCR) in the background; needs a secret key. Free 20 in total, Starter 1,000/mo, Pro 10,000/mo. Read it with `get <id> --json`, or add --wait",
+        "Generate an AI description (alt text, caption, OCR) in the background; needs a secret key. Free and Personal 20 in total, Studio 1,000/mo. Read it with `get <id> --json`, or add --wait",
       default: false,
     },
     wait: {

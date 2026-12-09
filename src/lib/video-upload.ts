@@ -4,7 +4,8 @@ import { Readable } from "node:stream";
 import { apiRequest } from "./client.js";
 import { CliError } from "./errors.js";
 
-const DIRECT_MAX_BYTES = 100_000_000;
+/** No plan accepts a larger video, by any upload path (Free allows 25 MB; the API enforces each plan's limit). */
+const VIDEO_MAX_BYTES = 100_000_000;
 
 export interface VideoSocialOptimization {
   preset: "social";
@@ -89,11 +90,6 @@ export interface VideoData {
   enrichment: VideoEnrichment;
 }
 
-interface UploadSession {
-  upload_id: string;
-  part_size: number;
-}
-
 export interface VideoUploadOptions {
   private?: boolean;
   signExpiresIn?: number | null;
@@ -114,14 +110,6 @@ export function localVideoContentType(filePath: string, normalize = false): stri
   if (ext === ".webm") return "video/webm";
   if (ext === ".gif" && normalize) return "image/gif";
   return null;
-}
-
-function fileBody(filePath: string, start?: number, end?: number): ReadableStream<Uint8Array> {
-  const stream = createReadStream(filePath, {
-    ...(start !== undefined ? { start } : {}),
-    ...(end !== undefined ? { end } : {}),
-  });
-  return Readable.toWeb(stream) as ReadableStream<Uint8Array>;
 }
 
 export function isRemoteVideoUrl(value: string): boolean {
@@ -164,88 +152,29 @@ export async function uploadVideoFile(
   if (!stat.isFile() || stat.size <= 0) {
     throw new CliError("Video must be a non-empty file.", 1);
   }
-  if (options.socialReady && stat.size > DIRECT_MAX_BYTES) {
-    throw new CliError("Social-ready upload supports source MP4s up to 100 MB.", 1);
+  if (stat.size > VIDEO_MAX_BYTES) {
+    throw new CliError(
+      `Video is ${stat.size.toLocaleString("en-US")} bytes. No plan accepts videos over 100 MB (25 MB on Free); compress or trim it first.`,
+      1,
+    );
   }
 
-
-  const filename = basename(filePath);
-  if (stat.size <= DIRECT_MAX_BYTES) {
-    const { data } = await apiRequest<{ data: VideoData }>({
-      method: "POST",
-      path: "/v1/videos",
-      auth: apiKey,
-      rawBody: fileBody(filePath),
-      headers: {
-        "Content-Type": localVideoContentType(filePath, true) ?? "video/mp4",
-        "Content-Length": String(stat.size),
-        "X-PixelVault-Filename": encodeURIComponent(filename),
-        "X-PixelVault-Visibility": options.private ? "private" : "public",
-        ...(options.socialReady ? { "X-PixelVault-Social-Ready": "true" } : {}),
-        ...(options.normalize ? { "X-PixelVault-Normalize": "true" } : {}),
-        ...(options.signExpiresIn
-          ? { "X-PixelVault-Sign-Expires-In": String(options.signExpiresIn) }
-          : {}),
-      },
-    });
-    return data;
-  }
-
-  let uploadId: string | undefined;
-  try {
-    const session = await apiRequest<{ data: UploadSession }>({
-      method: "POST",
-      path: "/v1/videos/uploads",
-      auth: apiKey,
-      body: {
-        filename,
-        size: stat.size,
-        visibility: options.private ? "private" : "public",
-      },
-    });
-    uploadId = session.data.upload_id;
-    const partSize = session.data.part_size;
-    if (!Number.isSafeInteger(partSize) || partSize <= 0) {
-      throw new CliError("The API returned an invalid video part size.", 1);
-    }
-
-    let partNumber = 1;
-    for (let start = 0; start < stat.size; start += partSize, partNumber += 1) {
-      const length = Math.min(partSize, stat.size - start);
-      await apiRequest({
-        method: "PUT",
-        path: `/v1/videos/uploads/${uploadId}/parts/${partNumber}`,
-        auth: apiKey,
-        rawBody: fileBody(filePath, start, start + length - 1),
-        headers: { "Content-Length": String(length) },
-      });
-    }
-
-    const { data } = await apiRequest<{ data: VideoData }>({
-      method: "POST",
-      path: `/v1/videos/uploads/${uploadId}/complete`,
-      auth: apiKey,
-      ...((options.signExpiresIn || options.socialReady || options.normalize)
-        ? {
-            headers: {
-              ...(options.signExpiresIn
-                ? { "X-PixelVault-Sign-Expires-In": String(options.signExpiresIn) }
-                : {}),
-              ...(options.socialReady ? { "X-PixelVault-Social-Ready": "true" } : {}),
-              ...(options.normalize ? { "X-PixelVault-Normalize": "true" } : {}),
-            },
-          }
+  const { data } = await apiRequest<{ data: VideoData }>({
+    method: "POST",
+    path: "/v1/videos",
+    auth: apiKey,
+    rawBody: Readable.toWeb(createReadStream(filePath)) as ReadableStream<Uint8Array>,
+    headers: {
+      "Content-Type": localVideoContentType(filePath, true) ?? "video/mp4",
+      "Content-Length": String(stat.size),
+      "X-PixelVault-Filename": encodeURIComponent(basename(filePath)),
+      "X-PixelVault-Visibility": options.private ? "private" : "public",
+      ...(options.socialReady ? { "X-PixelVault-Social-Ready": "true" } : {}),
+      ...(options.normalize ? { "X-PixelVault-Normalize": "true" } : {}),
+      ...(options.signExpiresIn
+        ? { "X-PixelVault-Sign-Expires-In": String(options.signExpiresIn) }
         : {}),
-    });
-    return data;
-  } catch (error) {
-    if (uploadId) {
-      await apiRequest({
-        method: "DELETE",
-        path: `/v1/videos/uploads/${uploadId}`,
-        auth: apiKey,
-      }).catch(() => undefined);
-    }
-    throw error;
-  }
+    },
+  });
+  return data;
 }

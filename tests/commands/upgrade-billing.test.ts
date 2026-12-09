@@ -48,26 +48,48 @@ describe("upgrade / billing commands", () => {
   describe("upgrade", () => {
     it("POSTs the plan and prints only the URL to stdout, guidance to stderr", async () => {
       const f = mockFetch(200, { url: "https://checkout.stripe.com/c/1" });
-      await (upgrade as Cmd).run!({ args: { plan: "pro", json: false } });
+      await (upgrade as Cmd).run!({ args: { plan: "studio", json: false } });
       const [url, init] = f.mock.calls[0];
       expect(url).toBe("https://api.test.pixelvault.dev/v1/billing/checkout");
       expect(init.method).toBe("POST");
       expect(init.headers.Authorization).toBe("Bearer pv_live_test");
-      expect(JSON.parse(init.body)).toEqual({ plan: "pro" });
+      expect(JSON.parse(init.body)).toEqual({ plan: "studio" });
       expect(out).toBe("https://checkout.stripe.com/c/1\n");
       expect(err).toContain("pixelvault usage");
     });
 
     it("--json prints { url }", async () => {
       mockFetch(200, { url: "https://checkout.stripe.com/c/1" });
-      await (upgrade as Cmd).run!({ args: { plan: "starter", json: true } });
+      await (upgrade as Cmd).run!({ args: { plan: "personal", json: true } });
       expect(JSON.parse(out)).toEqual({ url: "https://checkout.stripe.com/c/1" });
+    });
+
+    it("sends --billing for a prepaid pass", async () => {
+      const f = mockFetch(200, { url: "https://checkout.stripe.com/c/1" });
+      await (upgrade as Cmd).run!({ args: { plan: "personal", billing: "pass_year", json: false } });
+      expect(JSON.parse(f.mock.calls[0][1].body)).toEqual({ plan: "personal", billing: "pass_year" });
+    });
+
+    it("rejects an unknown --billing before any request", async () => {
+      const f = mockFetch(200, {});
+      await expect(
+        (upgrade as Cmd).run!({ args: { plan: "studio", billing: "yearly" } })
+      ).rejects.toThrow(/monthly, pass_month, pass_year/);
+      expect(f).not.toHaveBeenCalled();
     });
 
     it("rejects an unknown plan before any request", async () => {
       const f = mockFetch(200, {});
       await expect((upgrade as Cmd).run!({ args: { plan: "enterprise" } })).rejects.toThrow(
-        /Unknown plan/
+        /Unknown plan "enterprise"\. Choose one of: personal, studio/
+      );
+      expect(f).not.toHaveBeenCalled();
+    });
+
+    it.each(["starter", "pro", "Pro"])("says the retired %s plan was replaced", async (plan) => {
+      const f = mockFetch(200, {});
+      await expect((upgrade as Cmd).run!({ args: { plan } })).rejects.toThrow(
+        /replaced by Personal \(\$5\/mo\) and Studio \(\$15\/mo\)\. Choose one of: personal, studio/
       );
       expect(f).not.toHaveBeenCalled();
     });
@@ -81,7 +103,7 @@ describe("upgrade / billing commands", () => {
     ])("explains %s", async (code, status, re) => {
       mockFetch(status, apiErr(code));
       await expect(
-        (upgrade as Cmd).run!({ args: { plan: "starter", json: false } })
+        (upgrade as Cmd).run!({ args: { plan: "personal", json: false } })
       ).rejects.toThrow(re);
       expect(out).toBe("");
     });
@@ -89,7 +111,7 @@ describe("upgrade / billing commands", () => {
     it("explains the rate limit with Retry-After", async () => {
       mockFetch(429, apiErr("rate_limit_exceeded"), { "Retry-After": "120" });
       await expect(
-        (upgrade as Cmd).run!({ args: { plan: "starter", json: false } })
+        (upgrade as Cmd).run!({ args: { plan: "personal", json: false } })
       ).rejects.toThrow(/Retry after 120 seconds/);
     });
   });

@@ -127,7 +127,7 @@ describe("visibility command", () => {
   });
 
   it.each([
-    [402, "private_limit_reached", "The free plan allows up to 100 private assets.", "private", /100 private assets\. Run `pixelvault upgrade starter`/],
+    [402, "private_limit_reached", "The free plan allows up to 100 private assets.", "private", /100 private assets\. Run `pixelvault upgrade personal`/],
     [409, "visibility_change_collection", "This file belongs to a collection.", "private", /collection\. To change only this file, upload it again on its own \(`pixelvault upload <file> --private`\)/],
     [400, "visibility_change_unsupported", "Only images and PDF documents can change visibility.", "public", /Only images and PDFs can change visibility; upload the file again without --private\./],
     [409, "visibility_change_conflict", "This file changed while its visibility was being changed.", "private", /safe to retry: `pixelvault visibility img_one private`/],

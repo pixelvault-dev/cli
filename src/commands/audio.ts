@@ -18,7 +18,8 @@ import { parseMetadataFlags } from "../lib/metadata.js";
 import { jsonOut, stderr, stdout } from "../lib/output.js";
 
 const AUDIO_PATH = "/v1/audio";
-const AUDIO_MAX_BYTES = 25_000_000;
+/** No plan accepts a larger audio original (Free allows 25 MB; the API enforces each plan's limit). */
+const AUDIO_MAX_BYTES = 100_000_000;
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
@@ -74,11 +75,8 @@ function lifecycleArgs(args: Record<string, unknown>): {
 
 function explainAudioError(error: unknown): never {
   if (error instanceof ApiRequestError) {
-    if (error.code === "audio_policy_pending") {
-      throw new CliError("Audio hosting is temporarily unavailable because the deployment is missing its approved 25,000,000-byte ceiling.");
-    }
     if (error.code === "file_too_large") {
-      throw new CliError(`${error.message} The server's audio policy is authoritative; the CLI does not invent a plan limit.`);
+      throw new CliError(`${error.message} Audio originals are limited to 25 MB on Free and 100 MB on Personal and Studio.`);
     }
     if (error.code === "invalid_audio" || error.code === "unsupported_audio_codec" || error.code === "unsupported_media_type") {
       throw new CliError(`${error.message} Supported original containers/codecs: MP3, PCM/float WAV, AAC M4A, and Opus/Vorbis OGG.`);
@@ -133,7 +131,7 @@ async function uploadAudioSource(
       if (!info.isFile()) throw new CliError(`Audio path is not a regular file: ${source}`);
       if (info.size > AUDIO_MAX_BYTES) {
         throw new CliError(
-          `Local audio is ${info.size.toLocaleString("en-US")} bytes. Audio originals are limited to the approved global maximum of 25,000,000 bytes; this is not a plan allowance.`,
+          `Local audio is ${info.size.toLocaleString("en-US")} bytes. No plan accepts audio over 100 MB (25 MB on Free); compress or trim it first.`,
         );
       }
       const filename = basename(source);

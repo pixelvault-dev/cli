@@ -35,7 +35,7 @@ function explainPresetError(error: unknown): never {
     switch (error.code) {
       case "preset_limit_reached":
         throw new CliError(
-          `${error.message} Delete an unused preset with \`pixelvault presets delete <name>\` or upgrade with \`pixelvault upgrade starter\`.`,
+          `${error.message} Delete an unused preset with \`pixelvault presets delete <name>\`, or upgrade for more (\`pixelvault upgrade personal\` allows 10, \`pixelvault upgrade studio\` 25).`,
           1,
         );
       case "preset_not_found":
