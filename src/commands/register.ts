@@ -24,7 +24,8 @@ interface RegisterResponse {
 export default defineCommand({
   meta: {
     name: "register",
-    description: "Create a new PixelVault account",
+    description:
+      "Create a new PixelVault account. Agents: prefer `login --email`, which also creates the account and returns a verified key",
   },
   args: {
     email: {
@@ -99,6 +100,17 @@ export default defineCommand({
         throw new CliError(
           `An account with ${email} already exists (GitHub/Google sign-ups included). ` +
             `Sign in instead; this emails a 6-digit code: pixelvault login --email ${email}`,
+          1
+        );
+      }
+      // One passwordless signup per network per hour. Code sign-in creates the
+      // account too and has no such brake, so it is the way forward for an
+      // agent on a shared network.
+      if (err instanceof ApiRequestError && err.code === "agent_signup_limit") {
+        throw new CliError(
+          `Too many new accounts from this network in the last hour. ` +
+            `Sign in with an emailed 6-digit code instead; it creates the account if ${email} has none: ` +
+            `pixelvault login --email ${email}`,
           1
         );
       }
