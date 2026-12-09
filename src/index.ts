@@ -33,6 +33,7 @@ const main = defineCommand({
     presets: () => import("./commands/presets.js").then((m) => m.default),
     webhooks: () => import("./commands/webhooks.js").then((m) => m.default),
     domains: () => import("./commands/domains.js").then((m) => m.default),
+    migrations: () => import("./commands/migrations.js").then((m) => m.default),
     "share-link": () => import("./commands/share-link.js").then((m) => m.default),
     upgrade: () => import("./commands/upgrade.js").then((m) => m.default),
     billing: () => import("./commands/billing.js").then((m) => m.default),
