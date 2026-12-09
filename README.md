@@ -205,10 +205,67 @@ npx pixelvault-cli upload build-output.png
 | `presets list\|set\|delete\|strict` | Manage custom named transform presets (`?size=<name>`) and toggle strict transform mode |
 | `domains list\|add\|refresh\|delete` | Manage the active project's custom domain and inspect account plan capacity |
 | `share-link create\|list\|revoke` | Create, list, and revoke password-protected links to private images and MP4s (Starter/Pro) |
+| `migrations scan\|list\|get\|import\|cancel\|retry\|mapping\|prompt` | Scan website assets, review and explicitly import selections, then generate a migration handoff |
 | `upgrade <starter\|pro>` | Print a Stripe Checkout URL to subscribe (live key; you pay in the browser) |
 | `billing` | Print a Stripe billing-portal URL to change plan, update payment details or cancel (live key) |
 | `whoami` | Show current auth state |
 | `config get\|set\|show` | Manage CLI configuration |
+
+### Website Migrations
+
+Use a secret project API key (`pv_live_` or `pv_test_`, via your saved login or
+`PIXELVAULT_API_KEY`). Scanning discovers assets; it does **not** import them.
+
+```bash
+# Scan one HTTPS page (default), or discover assets across the site
+pixelvault migrations scan https://example.com
+pixelvault migrations scan https://example.com --scope site --json
+pixelvault migrations list --json
+pixelvault migrations get mig_example --json
+
+# After reviewing the discovered assets and their IDs, import only your selection
+pixelvault migrations import mig_example --asset-ids asset_one,asset_two --confirm-rights
+pixelvault migrations get mig_example --json
+
+# Preserve successes while retrying failed/unfinished selections; no new selection
+pixelvault migrations retry mig_example
+pixelvault migrations cancel mig_example
+
+# All successful source URL aliases and hosted replacements
+pixelvault migrations mapping mig_example --json
+
+# Server-authored handoff text for your coding agent, printed verbatim
+pixelvault migrations prompt mig_example > migration-prompt.txt
+pixelvault migrations prompt mig_example --scope imported
+pixelvault migrations prompt mig_example --scope unresolved --asset-id asset_two
+pixelvault migrations prompt mig_example --scope all --json
+```
+
+`scan`, `import`, and `retry` return immediately with the job's identity and state,
+not a claim that the work is finished. Follow the next command printed on stderr
+to inspect status and results. `get` never imports or retries anything. Jobs may
+be `scanning`, `ready`, `importing`, `completed`, `cancelled`, or `failed`.
+**`completed` can still contain selected assets that failed**: inspect each
+asset's status and error before treating the migration as successful. Retry keeps
+successful imports and only retries failed or unfinished selections; cancel does
+not delete successful imports.
+Keep reading while `settling: true`, even after cancellation: an in-flight
+operation can still add a successful result. Wait for `settling: false` before
+retrying or treating the results as final.
+
+Import requires 1–200 distinct, explicit comma-separated asset IDs and the literal
+`--confirm-rights` flag. There is no automatic “select all.” Invalid consent,
+source URLs, scopes or selections are rejected before making a request. Sources
+must use HTTPS without embedded credentials; the server enforces public-source
+and fetch safety.
+
+Jobs, lists and mappings print full server data as JSON on stdout (also with
+`--json`), preserving asset errors and successful aliases. Human guidance goes
+only to stderr. `prompt` instead prints the server's text unchanged, or its full
+structured data with `--json`: counts, replacements, unresolved assets, warnings,
+and prompt text. Its `--scope` is `all` (default), `imported`, or `unresolved`;
+`--asset-id` restricts it to one asset. Reading a prompt does not upload, retry,
+delete files, change your source code, or deploy anything.
 
 ### Save Options
 
