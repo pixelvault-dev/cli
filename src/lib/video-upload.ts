@@ -64,6 +64,11 @@ export interface VideoData {
   branded_url?: string;
   social_ready_url?: string;
   poster_url?: string;
+  /** Poster-frame outcome; `skipped` when the monthly video-optimization allowance is used up. */
+  poster?: {
+    status: string;
+    error?: { code: string; message: string; used_seconds?: number; limit_seconds?: number };
+  } | null;
   visibility: "public" | "private";
   mime_type: "video/mp4";
   size: number;

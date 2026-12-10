@@ -176,6 +176,43 @@ describe("upload command", () => {
     expect(errors).toContain("Converted MOV to an H.264/AAC MP4 (7s of video-optimization allowance).");
   });
 
+  it("says on stderr when a video was stored without a poster; --json keeps the poster object", async () => {
+    const mp4 = join(testDir, "clip.mp4");
+    writeFileSync(mp4, Buffer.from("fake-mp4-bytes"));
+    const poster = {
+      status: "skipped",
+      error: { code: "optimization_limit_reached", message: "Limit reached", used_seconds: 600, limit_seconds: 600 },
+    };
+    globalThis.fetch = vi.fn(async () => Response.json({
+      data: {
+        id: "vid_1",
+        kind: "video",
+        url: "https://img.test/vid_1.mp4",
+        visibility: "public",
+        social_compatible: true,
+        compatibility_warnings: [],
+        poster,
+      },
+    }, { status: 201 })) as typeof fetch;
+    const { runCommand } = await import("citty");
+    const { default: upload } = await import("../../src/commands/upload.js");
+
+    for (const json of [false, true]) {
+      const out = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+      const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      await runCommand(upload, { rawArgs: json ? [mp4, "--json"] : [mp4] });
+      const printed = out.mock.calls.map((call) => String(call[0])).join("");
+      const errors = err.mock.calls.map((call) => String(call[0]).trim());
+      out.mockRestore();
+      err.mockRestore();
+      expect(errors).toContain(
+        "No poster frame: this month's video-optimization allowance is used up (see pixelvault usage). The video was uploaded.",
+      );
+      if (json) expect(JSON.parse(printed).poster).toEqual(poster);
+      else expect(printed.trim()).toBe("https://img.test/vid_1.mp4");
+    }
+  });
+
   it("keeps a GIF an image upload without --normalize, and refuses --normalize for images", async () => {
     const { localVideoContentType } = await import("../../src/lib/video-upload.js");
     expect(localVideoContentType("loop.gif")).toBeNull();

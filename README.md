@@ -196,7 +196,8 @@ npx pixelvault-cli upload build-output.png
 | `visibility <id> <public\|private>` | Make an image or PDF public or private (moves the file; prints its new URL) |
 | `delete <id>` | Delete an image |
 | `export` | Export all project media and derived artifacts with a manifest |
-| `usage` | Show plan, period, storage/upload/bandwidth usage and limits, and AI generation credits |
+| `usage` | Show plan, period, storage/upload/bandwidth/transform usage and limits, and AI generation credits |
+| `plans` | Compare plans: prices and passes, limits, transforms and monthly allowances (no API key needed) |
 | `keys list\|create\|revoke` | List, create, and revoke the project's secret API keys |
 | `keys publishable list\|create\|update\|delete` | Manage publishable (`pv_pub_`) browser keys and their allowed origins |
 | `presets list\|set\|delete\|strict` | Manage custom named transform presets (`?size=<name>`) and toggle strict transform mode |
@@ -329,8 +330,11 @@ pixelvault optimize-video vid_xyz --no-wait
 pixelvault optimize-video vid_xyz --json
 ```
 
-The source must be at most 100 MB and 60 seconds. Free includes 2 output minutes
-per month, Personal 2 minutes, and Studio 30 minutes. The command is idempotent:
+The source must be at most 100 MB and 60 seconds. Video-optimization minutes
+per month: Free 2, Personal 10, Studio 30 (`pixelvault plans` lists the current
+numbers). The same allowance covers MOV/WebM/GIF conversion and each new video's
+poster frame (1 s); once it is used up, uploads still succeed without a poster
+and a note on stderr says so. The command is idempotent:
 an already-compatible original is returned unchanged, a running job is reused,
 and a completed derivative is returned without another conversion. Failed jobs
 refund their reserved seconds.
@@ -580,7 +584,15 @@ pixelvault keys revoke key_abc123
 ```
 
 - `usage` reports storage and uploads against your limits; bandwidth shows
-  only its monthly limit (usage is not reported).
+  only its monthly limit (usage is not reported). Transforms show unique
+  transforms used this month against the limit (per account; refreshed hourly,
+  "not measured yet" before the first snapshot); when the limit is reached, new
+  transforms pause for the rest of the month and originals are still served.
+
+```bash
+pixelvault plans                  # compare plans; no API key needed
+pixelvault plans --json           # the API `data` object (plans, topup_packs)
+```
 - `keys create` prints **only the raw key** to stdout (the "shown once" warning
   goes to stderr), so `KEY=$(pixelvault keys create)` works. The key is never
   shown again: store it in a secret manager and never commit it or log it.
@@ -696,7 +708,7 @@ pixelvault share-link revoke shr_abc123def456  # idempotent; the link stops open
 
 Both need a **live** secret key (`pv_live_...`); test and publishable keys get a 403. They print a Stripe URL for **you** to open — nothing is charged by the command, and the plan changes only after Stripe confirms payment.
 
-- `personal` ($5/month): one site that needs more than Free. 5 GB storage, 5,000 uploads and 25 GB bandwidth a month (delivery pauses at 25 GB until the month resets), 1 project, no custom domain or webhooks, AI at Free's allowances. The cheapest fix when you hit Free's storage, upload, bandwidth, private-file or file-size limits.
+- `personal` ($5/month): one site that needs more than Free. 5 GB storage, 5,000 uploads and 25 GB bandwidth a month (delivery pauses at 25 GB until the month resets), 1 project, no custom domain or webhooks, 2,500 transforms and 10 minutes of video optimization a month, AI at Free's allowances. The cheapest fix when you hit Free's storage, upload, bandwidth, private-file or file-size limits.
 - `studio` ($15/month): client or business work. 25 GB storage, 25,000 uploads and 100 GB bandwidth a month that never pauses (Peak Overage Protection), 3 projects, a custom domain, 3 webhooks, the full AI allowances and 5,000 transforms a month. Pick it for anything only Studio lifts: custom domains, webhooks, more projects, AI or transforms.
 
 `--billing` picks how to pay: `monthly` (default subscription), `pass_month` (a 30-day prepaid pass: Personal $6, Studio $16) or `pass_year` (365 days: Personal $48, Studio $144). Passes do not renew.

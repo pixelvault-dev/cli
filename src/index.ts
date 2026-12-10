@@ -28,6 +28,7 @@ const main = defineCommand({
     delete: () => import("./commands/delete.js").then((m) => m.default),
     export: () => import("./commands/export.js").then((m) => m.default),
     usage: () => import("./commands/usage.js").then((m) => m.default),
+    plans: () => import("./commands/plans.js").then((m) => m.default),
     views: () => import("./commands/views.js").then((m) => m.default),
     keys: () => import("./commands/keys.js").then((m) => m.default),
     presets: () => import("./commands/presets.js").then((m) => m.default),
