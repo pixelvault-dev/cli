@@ -206,7 +206,7 @@ describe("upload command", () => {
       out.mockRestore();
       err.mockRestore();
       expect(errors).toContain(
-        "No poster frame: this month's video-optimization allowance is used up (see pixelvault usage). The video was uploaded.",
+        "No poster frame: this month's video-optimization allowance is used up (see pixelvault usage). The video was uploaded; add a poster later with pixelvault generate-poster vid_1.",
       );
       if (json) expect(JSON.parse(printed).poster).toEqual(poster);
       else expect(printed.trim()).toBe("https://img.test/vid_1.mp4");
