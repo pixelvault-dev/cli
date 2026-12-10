@@ -19,6 +19,7 @@ const main = defineCommand({
     describe: () => import("./commands/describe.js").then((m) => m.default),
     optimize: () => import("./commands/optimize.js").then((m) => m.default),
     "optimize-video": () => import("./commands/optimize-video.js").then((m) => m.default),
+    "generate-poster": () => import("./commands/generate-poster.js").then((m) => m.default),
     "enrich-video": () => import("./commands/enrich-video.js").then((m) => m.default),
     audio: () => import("./commands/audio.js").then((m) => m.default),
     get: () => import("./commands/get.js").then((m) => m.default),

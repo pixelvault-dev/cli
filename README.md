@@ -186,6 +186,7 @@ npx pixelvault-cli upload build-output.png
 | `describe <id>` | Write an AI description (alt text, caption, OCR, tags) for an image you already uploaded |
 | `optimize <files...>` | Compress images locally — no account needed (resize, convert, strip metadata; never writes a bigger file) |
 | `optimize-video <id>` | Preserve a hosted MP4 and create a social-ready H.264/AAC fast-start copy |
+| `generate-poster <id>` | Create a poster frame for a hosted video that has none (prints the poster URL; 1 s of video-optimization allowance) |
 | `enrich-video <file.mp4\|vid_id>` | Upload or resume transcript + storyboard enrichment, with bounded polling and structured artifact access data |
 | `audio upload <path-or-url>` | Host original MP3/WAV/M4A/OGG bytes with privacy, TTL, metadata, organization, and retry safety |
 | `audio enrich <path-or-url-or-aud_id>` | Host or resume audio transcription with bounded polling and typed artifact access data |
@@ -338,6 +339,20 @@ and a note on stderr says so. The command is idempotent:
 an already-compatible original is returned unchanged, a running job is reused,
 and a completed derivative is returned without another conversion. Failed jobs
 refund their reserved seconds.
+
+### Video Poster Frames
+
+```bash
+pixelvault generate-poster vid_xyz         # prints the poster URL
+pixelvault generate-poster vid_xyz --json  # full video object with poster_url
+```
+
+Use it for a video uploaded without a poster (for example while the allowance
+was used up). A new poster costs 1 second of the same monthly
+video-optimization allowance; a video that already has one gets it back
+unchanged at no cost. When the allowance is used up the command fails with the
+used/limit seconds (`optimization_limit_reached`, HTTP 402); it resets on the
+1st of the month (UTC), and `pixelvault usage` shows where you stand.
 
 ### Video Enrichment Options
 

@@ -36,10 +36,10 @@ export function normalizationNote(video: Pick<VideoData, "normalization">): stri
 }
 
 /** One stderr line when the video was stored without a poster frame, or null. */
-export function posterNote(video: Pick<VideoData, "poster">): string | null {
+export function posterNote(video: Pick<VideoData, "id" | "poster">): string | null {
   if (video.poster?.status !== "skipped") return null;
   if (video.poster.error?.code === "optimization_limit_reached") {
-    return "No poster frame: this month's video-optimization allowance is used up (see pixelvault usage). The video was uploaded.";
+    return `No poster frame: this month's video-optimization allowance is used up (see pixelvault usage). The video was uploaded; add a poster later with pixelvault generate-poster ${video.id}.`;
   }
   return `No poster frame: ${video.poster.error?.message ?? "poster generation was skipped"}. The video was uploaded.`;
 }
