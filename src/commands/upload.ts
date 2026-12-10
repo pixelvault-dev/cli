@@ -35,6 +35,15 @@ export function normalizationNote(video: Pick<VideoData, "normalization">): stri
   return null;
 }
 
+/** One stderr line when the video was stored without a poster frame, or null. */
+export function posterNote(video: Pick<VideoData, "poster">): string | null {
+  if (video.poster?.status !== "skipped") return null;
+  if (video.poster.error?.code === "optimization_limit_reached") {
+    return "No poster frame: this month's video-optimization allowance is used up (see pixelvault usage). The video was uploaded.";
+  }
+  return `No poster frame: ${video.poster.error?.message ?? "poster generation was skipped"}. The video was uploaded.`;
+}
+
 interface UploadResponse {
   data: {
     id: string;
@@ -276,6 +285,8 @@ export default defineCommand({
           }
           const note = normalizationNote(video);
           if (note) stderr(note);
+          const poster = posterNote(video);
+          if (poster) stderr(poster);
           if (!args.social && video.social_compatible === false) {
             const detail = video.compatibility_warnings.map(({ message }) => message).join(" ");
             stderr(`Video compatibility warning: ${detail || "social compatibility could not be verified."}`);

@@ -135,6 +135,27 @@ describe("usage / keys commands", () => {
       expect(unlimited).toContain("Bandwidth: 1 KB used / unlimited");
     });
 
+    it("shows transforms used / limit, unmeasured, and capped", () => {
+      const limits = { ...USAGE.limits, transforms_per_month: 2500 };
+      expect(renderUsage({
+        ...USAGE,
+        limits,
+        usage: { ...USAGE.usage, transforms_used: 840, transforms_updated_at: "2026-12-10T09:00:00Z", transforms_capped: false },
+      })).toContain("Transforms: 840 used / 2500 limit (updated 2026-12-10T09:00:00Z)");
+      expect(renderUsage({
+        ...USAGE,
+        limits,
+        usage: { ...USAGE.usage, transforms_used: null, transforms_updated_at: null, transforms_capped: false },
+      })).toContain("Transforms: not measured yet / 2500 limit");
+      const capped = renderUsage({
+        ...USAGE,
+        limits,
+        usage: { ...USAGE.usage, transforms_used: 2500, transforms_updated_at: null, transforms_capped: true },
+      }).join("\n");
+      expect(capped).toContain("2500 used / 2500 limit; limit reached: new transforms paused this month, originals still served");
+      expect(renderUsage(USAGE).join("\n")).not.toContain("Transforms");
+    });
+
     it("--json prints the data object", async () => {
       mockFetch(200, { data: USAGE });
       await usage.run!({ args: { json: true } } as any);
