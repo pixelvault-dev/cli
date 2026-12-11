@@ -448,7 +448,7 @@ describe("upload command", () => {
 
     expect(printed).toBe(
       `[![shot.png](<https://img.pixelvault.dev/prj_a/img_1.png>)](<${page("prj_a/img_1.png")}>)\n` +
-      "[spec.pdf](<https://img.pixelvault.dev/prj_a/doc_1.pdf>)\n" +
+      `[spec.pdf](<${page("prj_a/doc_1.pdf")}>)\n` +
       `[![demo.mp4](<https://img.pixelvault.dev/prj_a/vid_b_poster.jpg>)](<${page("prj_a/vid_b.mp4")}>)\n` +
       `▶ [Play demo.mp4](<${page("prj_a/vid_b.mp4")}>) · [MP4](<https://img.pixelvault.dev/prj_a/vid_b.mp4>)\n`,
     );
