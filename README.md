@@ -97,6 +97,10 @@ pixelvault get img_xyz -o thumb.webp -t "w=400&fmt=webp"   # download a transfor
 # Mint a time-limited signed URL for a private image (optionally transformed)
 pixelvault sign-url img_private --expires 1h -t "w=800&fmt=auto&watermark=img_logo.png"
 
+# QR code for a hosted file (image, PDF, MP4 or audio): prints the URL it opens
+pixelvault qr img_xyz                    # in a terminal, also draws the code to scan
+pixelvault qr vid_xyz --share -o qr.png  # opens the share page player; saves a 1024 px PNG
+
 # Manage reusable named transform presets and strict mode
 pixelvault presets set avatar "w=256&h=256&fit=cover&gravity=face&dpr=2&fmt=auto"
 pixelvault presets list
@@ -193,6 +197,7 @@ npx pixelvault-cli upload build-output.png
 | `audio list\|get\|update\|sign\|delete` | Discover and manage audio and transcript lifecycle by stable `aud_` asset ID |
 | `get <id>` | Get an image's URL/metadata, or download it (optionally transformed) |
 | `sign-url <id>` | Mint a time-limited signed URL for a private image or PDF (optionally transformed for raster images) |
+| `qr <id>` | Make a QR code that opens a hosted image, PDF, MP4 or audio file (or its share page with `--share`): prints the URL, draws it in the terminal, or saves it with `-o qr.png`/`qr.svg` |
 | `meta <id>` | Replace an image's custom metadata (`--meta k=v`, `--metadata '<json>'`, or `--clear`) |
 | `visibility <id> <public\|private>` | Make an image or PDF public or private (moves the file; prints its new URL) |
 | `delete <id>` | Delete an image |
@@ -497,6 +502,27 @@ Transform params (`-t`/`--transform`) are the same URL params documented at
 background removal (`segment=foreground`), effects (`blur`/`saturation`/`rotate`/…),
 and watermark (`tile=img_logo.png` — another of your own images). Reserved
 characters in values are percent-encoded for you (e.g. `background=#ffaa00`).
+
+### QR Codes
+
+```bash
+pixelvault qr img_xyz                         # print the URL the code opens (+ draw the code in a terminal)
+pixelvault qr img_xyz -o qr.png               # save a 1024 px PNG; the URL still goes to stdout
+pixelvault qr img_xyz -o qr.png --size 2048   # PNG size, 128-4096 px
+pixelvault qr img_xyz -o qr.svg               # SVG for print (scales to any size)
+pixelvault qr aud_xyz -o code --format svg    # no .png/.svg extension: --format picks it (default png)
+pixelvault qr vid_xyz --share                 # open the pixelvault.dev share page (player) instead of the MP4
+pixelvault qr img_xyz --json                  # url, expires_at, svg and png_base64
+```
+
+By default scanning opens the file itself: on your custom domain when the project has one,
+otherwise on `img.pixelvault.dev`. `--share` opens the share page instead (images, MP4 and
+audio; not PDFs). Codes have no scan limit and no expiry of their own: they stop working only
+if the file is deleted or made private, or when a temporary upload expires (the CLI warns on
+stderr when it will). Private files have no QR code, because their signed URLs expire: make the
+file public (`pixelvault visibility img_xyz public`) or create a password link
+(`pixelvault share-link create img_xyz`). The ID prefix picks the file type: `vid_` for video,
+`aud_` for audio, anything else for images and PDFs.
 
 ### Export Options
 

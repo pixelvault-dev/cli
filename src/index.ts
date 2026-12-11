@@ -24,6 +24,7 @@ const main = defineCommand({
     audio: () => import("./commands/audio.js").then((m) => m.default),
     get: () => import("./commands/get.js").then((m) => m.default),
     "sign-url": () => import("./commands/sign-url.js").then((m) => m.default),
+    qr: () => import("./commands/qr.js").then((m) => m.default),
     meta: () => import("./commands/meta.js").then((m) => m.default),
     visibility: () => import("./commands/visibility.js").then((m) => m.default),
     delete: () => import("./commands/delete.js").then((m) => m.default),
