@@ -18,7 +18,7 @@ interface ApiError {
 // this channel (server reads X-PixelVault-Client at register/device-login — see
 // pixelvault docs/specs/lead-attribution.md). Keep the version in sync with
 // package.json on release (tests/lib/version.test.ts fails if they drift).
-export const VERSION = "0.40.0";
+export const VERSION = "0.41.0";
 const CLIENT_ID = `pixelvault-cli/${VERSION}`;
 
 // The top-level subcommand being run (`upload`, `optimize-video`, …), set by runCli
@@ -58,6 +58,18 @@ export class ApiRequestError extends CliError {
 export async function apiRequest<T>(
   options: RequestOptions & { auth?: string }
 ): Promise<T> {
+  const res = await apiRawRequest(options);
+  return (await res.json()) as T;
+}
+
+/**
+ * Like apiRequest, but returns the successful Response unread, for endpoints that
+ * answer with a non-JSON body (file bytes) and headers the caller needs. Errors
+ * still become ApiRequestError from the API's JSON error body.
+ */
+export async function apiRawRequest(
+  options: RequestOptions & { auth?: string }
+): Promise<Response> {
   const baseUrl = getApiUrl();
   const url = `${baseUrl}${options.path}`;
 
@@ -121,5 +133,5 @@ export async function apiRequest<T>(
     );
   }
 
-  return (await res.json()) as T;
+  return res;
 }
