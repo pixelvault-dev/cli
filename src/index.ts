@@ -21,6 +21,7 @@ const main = defineCommand({
     "optimize-video": () => import("./commands/optimize-video.js").then((m) => m.default),
     "generate-poster": () => import("./commands/generate-poster.js").then((m) => m.default),
     "enrich-video": () => import("./commands/enrich-video.js").then((m) => m.default),
+    digest: () => import("./commands/digest.js").then((m) => m.default),
     audio: () => import("./commands/audio.js").then((m) => m.default),
     get: () => import("./commands/get.js").then((m) => m.default),
     "sign-url": () => import("./commands/sign-url.js").then((m) => m.default),

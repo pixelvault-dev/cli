@@ -12,6 +12,7 @@ import {
   type VideoArtifact,
 } from "../lib/video-enrichment.js";
 import { jsonOut, stderr, stdout } from "../lib/output.js";
+import { fetchVideoDigest, type VideoDigestData } from "./digest.js";
 import {
   isRemoteVideoUrl,
   uploadVideoFile,
@@ -114,8 +115,16 @@ export default defineCommand({
       description: "Output structured asset, job, state, access, and artifact data as JSON",
       default: false,
     },
+    digest: {
+      type: "boolean",
+      description: "When the job completes, print the video as agent-readable Markdown (pixelvault digest) instead of the artifact URLs",
+      default: false,
+    },
   },
   async run({ args }) {
+    if (args.digest && !args.wait) {
+      throw new CliError("--digest needs the finished transcript; drop --no-wait, or run pixelvault digest <vid_…> once the job completes.");
+    }
     const apiKey = requireApiKey();
     const source = String(args.source);
     const existingAsset = isVideoId(source);
@@ -192,6 +201,11 @@ export default defineCommand({
     }
 
     const artifacts = videoArtifacts(video);
+    // Only a completed job has a digest; failures and timeouts still end in the errors below.
+    let digest: VideoDigestData | undefined;
+    if (args.digest && video.enrichment.status === "complete" && !timedOut) {
+      digest = await fetchVideoDigest(video.id, apiKey);
+    }
     const output = {
       asset_id: video.id,
       ...(video.enrichment.job_id ? { job_id: video.enrichment.job_id } : {}),
@@ -201,9 +215,11 @@ export default defineCommand({
       visibility: video.visibility,
       artifacts,
       enrichment: video.enrichment,
+      ...(digest ? { digest } : {}),
     };
 
     if (args.json) jsonOut(output);
+    else if (digest) stdout(digest.markdown);
     else printReadable(artifacts);
 
     if (timedOut) {
