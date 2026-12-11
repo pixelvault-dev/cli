@@ -192,6 +192,7 @@ npx pixelvault-cli upload build-output.png
 | `optimize-video <id>` | Preserve a hosted MP4 and create a social-ready H.264/AAC fast-start copy |
 | `generate-poster <id>` | Create a poster frame for a hosted video that has none (prints the poster URL; 1 s of video-optimization allowance) |
 | `enrich-video <file.mp4\|vid_id>` | Upload or resume transcript + storyboard enrichment, with bounded polling and structured artifact access data |
+| `digest <vid_id>` | Print a transcribed video as Markdown an AI agent can read: the links, a `[m:ss]` transcript and the storyboard frame sheets (`-o` saves it, `--json` returns the API JSON) |
 | `audio upload <path-or-url>` | Host original MP3/WAV/M4A/OGG bytes with privacy, TTL, metadata, organization, and retry safety |
 | `audio enrich <path-or-url-or-aud_id>` | Host or resume audio transcription with bounded polling and typed artifact access data |
 | `audio list\|get\|update\|sign\|delete` | Discover and manage audio and transcript lifecycle by stable `aud_` asset ID |
@@ -391,6 +392,25 @@ minutes with 3+ topics, `chapters` (see Audio Hosting below).
 Quota, duration, size, unavailable-metadata, failed-job, and local-timeout states
 exit explicitly. Monthly source minutes are Free 2, Personal 2, and Studio 30;
 check `pixelvault usage` for the current allowance and reset.
+
+#### Video digest for AI agents
+
+```bash
+pixelvault enrich-video bug.mp4 --digest           # upload, transcribe, wait, print the digest
+pixelvault digest vid_xyz                          # digest of an already enriched video
+pixelvault digest vid_xyz -o bug-report.md         # also save it
+pixelvault digest vid_xyz --json                   # markdown, duration, language, counts
+```
+
+An agent can't watch a recording, so `digest` (`GET /v1/videos/{id}/digest`)
+turns a bug report, demo or walkthrough into one Markdown block it can read:
+the PR-ready video snippet and direct MP4 link, duration and language, the
+transcript as `[m:ss]` lines, and each storyboard sheet as an image. Long
+transcripts are capped at about 20,000 characters with links to the full
+files. It needs a completed `enrich-video` job; before that it exits with the
+command to run. Private videos get the same expiring signed URLs as `get`.
+`enrich-video --digest` prints the digest instead of the artifact URLs once
+the job completes (it can't be combined with `--no-wait`).
 
 ### Audio Hosting
 
