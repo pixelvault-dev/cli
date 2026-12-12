@@ -2,6 +2,7 @@ import { defineCommand } from "citty";
 import { writeFileSync } from "node:fs";
 import { extname } from "node:path";
 import { apiRawRequest, apiRequest, ApiRequestError } from "../lib/client.js";
+import { assetPath } from "../lib/asset-path.js";
 import { requireApiKey } from "../lib/config.js";
 import { CliError } from "../lib/errors.js";
 import { jsonOut, stderr, stdout } from "../lib/output.js";
@@ -27,8 +28,7 @@ const MAX_SIZE = 4096;
 
 /** The QR endpoint for an asset id: `vid_` → videos, `aud_` → audio, anything else → images (and PDFs). */
 export function qrPath(id: string): string {
-  const resource = id.startsWith("vid_") ? "videos" : id.startsWith("aud_") ? "audio" : "images";
-  return `/v1/${resource}/${encodeURIComponent(id)}/qr`;
+  return `${assetPath(id)}/qr`;
 }
 
 /**
