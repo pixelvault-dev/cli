@@ -107,8 +107,9 @@ pixelvault presets list
 pixelvault presets strict on
 pixelvault presets delete avatar
 
-# Delete an image
+# Delete a hosted file: image or PDF (img_), MP4 (vid_, with its poster, transcript and storyboard) or audio (aud_)
 pixelvault delete img_xyz
+pixelvault delete vid_xyz
 
 # Check quota before a bulk upload
 pixelvault usage
@@ -201,7 +202,7 @@ npx pixelvault-cli upload build-output.png
 | `qr <id>` | Make a QR code that opens a hosted image, PDF, MP4 or audio file (or its share page with `--share`): prints the URL, draws it in the terminal, or saves it with `-o qr.png`/`qr.svg` |
 | `meta <id>` | Replace an image's custom metadata (`--meta k=v`, `--metadata '<json>'`, or `--clear`) |
 | `visibility <id> <public\|private>` | Make an image or PDF public or private (moves the file; prints its new URL) |
-| `delete <id>` | Delete an image |
+| `delete <id>` | Delete a hosted image, PDF, MP4 or audio file by its `img_`, `vid_` or `aud_` ID |
 | `export` | Export all project media and derived artifacts with a manifest |
 | `usage` | Show plan, period, storage/upload/bandwidth/transform usage and limits, and AI generation credits |
 | `plans` | Compare plans: prices and passes, limits, transforms and monthly allowances (no API key needed) |
