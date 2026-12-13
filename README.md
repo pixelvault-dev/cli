@@ -205,6 +205,7 @@ npx pixelvault-cli upload build-output.png
 | `delete <id>` | Delete a hosted image, PDF, MP4 or audio file by its `img_`, `vid_` or `aud_` ID |
 | `export` | Export all project media and derived artifacts with a manifest |
 | `usage` | Show plan, period, storage/upload/bandwidth/transform usage and limits, and AI generation credits |
+| `referral` | Show your referral link, qualified and pending referrals, and the extra storage they earned (`--link` prints only the link) |
 | `plans` | Compare plans: prices and passes, limits, transforms and monthly allowances (no API key needed) |
 | `keys list\|create\|revoke` | List, create, and revoke the project's secret API keys |
 | `keys publishable list\|create\|update\|delete` | Manage publishable (`pv_pub_`) browser keys and their allowed origins |
@@ -640,6 +641,10 @@ Both need a **secret** key (`pv_live_...`); publishable keys get a 403.
 pixelvault usage                  # plan, period, used / limit / remaining
 pixelvault usage --json           # the API `data` object
 
+pixelvault referral               # link, referrals, extra storage earned
+pixelvault referral --link        # only the link (e.g. | pbcopy)
+pixelvault referral --json        # the API `data` object
+
 pixelvault keys list              # id, type, env, prefix, label, last used
 pixelvault keys create --label ci --env live
 pixelvault keys revoke key_abc123
@@ -650,6 +655,10 @@ pixelvault keys revoke key_abc123
   transforms used this month against the limit (per account; refreshed hourly,
   "not measured yet" before the first snapshot); when the limit is reached, new
   transforms pause for the rest of the month and originals are still served.
+- `referral`: when someone signs up through your link, verifies their email,
+  uploads a file and their account is 7 days old, you each get 100 MB of extra
+  storage (up to 1 GB per account, any plan, granted daily). `usage` already
+  counts earned storage in the storage limit.
 
 ```bash
 pixelvault plans                  # compare plans; no API key needed
