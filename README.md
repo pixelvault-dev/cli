@@ -475,7 +475,7 @@ pixelvault generate "a lake" --private --expires 12h  # signed link
 
 Spends credits from your monthly grant: Free and Personal 10 (`flux-1-schnell` only), Studio 300. Credits per image:
 `flux-1-schnell` (default) and the SDXL models (`sdxl-lightning`, `sdxl-base`) 1, the Leonardo models (`lucid-origin`,
-`phoenix-1.0`) 20, `nano-banana-2-lite` and `nano-banana-2.1` 30, `nano-banana` 35, `nano-banana-2` 60,
+`phoenix-1.0`) 20, `nano-banana-2-lite` and `nano-banana-2.1` 30, `nano-banana` and `nano-banana-3` 35, `nano-banana-2` 60,
 `nano-banana-pro` 115, `gpt-image-2` 190. Every model except the default needs Studio (or top-up credits).
 Images are square (1024×1024) unless you pass `--aspect-ratio` (`1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`,
 `16:9`, `21:9`) at the same credits. `flux-1-schnell` and `gpt-image-2` make 1:1 only; the Nano Banana models make the

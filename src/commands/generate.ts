@@ -48,7 +48,7 @@ export default defineCommand({
       type: "string",
       alias: "m",
       description:
-        "Credits per image: flux-1-schnell (default, 1), sdxl-lightning/sdxl-base (1), lucid-origin/phoenix-1.0 (20), nano-banana-2-lite/nano-banana-2.1 (30), nano-banana (35), nano-banana-2 (60), nano-banana-pro (115), gpt-image-2 (190, ~90 s); all but the default need Studio or top-up credits",
+        "Credits per image: flux-1-schnell (default, 1), sdxl-lightning/sdxl-base (1), lucid-origin/phoenix-1.0 (20), nano-banana-2-lite/nano-banana-2.1 (30), nano-banana/nano-banana-3 (35), nano-banana-2 (60), nano-banana-pro (115), gpt-image-2 (190, ~90 s); all but the default need Studio or top-up credits",
     },
     "aspect-ratio": {
       type: "string",
