@@ -87,6 +87,21 @@ describe("generate command", () => {
     });
   });
 
+  it("sends --aspect-ratio and reports a non-square ratio on stderr", async () => {
+    const f = mockFetch(201, {
+      data: { ...DATA, width: 1024, height: 576, generation: { ...DATA.generation, model: "sdxl-lightning", aspect_ratio: "16:9" } },
+    });
+    await run({ prompt: "x", _: ["x"], model: "sdxl-lightning", "aspect-ratio": "16:9" });
+    expect(sent(f)).toEqual({ prompt: "x", model: "sdxl-lightning", aspect_ratio: "16:9" });
+    expect(err).toContain("Generated with sdxl-lightning at 16:9: 1 credit used");
+  });
+
+  it("refuses an unknown --aspect-ratio before calling the API (no credits spent)", async () => {
+    const f = mockFetch(201, { data: DATA });
+    await expect(run({ prompt: "x", _: ["x"], "aspect-ratio": "2:1" })).rejects.toThrow(/--aspect-ratio must be one of/);
+    expect(f).not.toHaveBeenCalled();
+  });
+
   it("--optimized prints the optimized URL, falling back to the original", async () => {
     mockFetch(201, { data: DATA });
     await run({ prompt: "x", _: ["x"], optimized: true });

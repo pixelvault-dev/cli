@@ -5,6 +5,9 @@ import { CliError } from "../lib/errors.js";
 import { parseExpires } from "../lib/duration.js";
 import { stdout, stderr, jsonOut } from "../lib/output.js";
 
+/** Accepted by POST /v1/images/generate `aspect_ratio` (width:height). */
+export const ASPECT_RATIOS = ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] as const;
+
 interface GenerateResponse {
   data: {
     id: string;
@@ -22,6 +25,7 @@ interface GenerateResponse {
     signed_expires?: number;
     generation: {
       model: string;
+      aspect_ratio?: string;
       credits_charged: number;
       credits_remaining: number;
     };
@@ -45,6 +49,12 @@ export default defineCommand({
       alias: "m",
       description:
         "Credits per image: flux-1-schnell (default, 1), sdxl-lightning/sdxl-base (1), lucid-origin/phoenix-1.0 (20), nano-banana-2-lite/nano-banana-2.1 (30), nano-banana (35), nano-banana-2 (60), nano-banana-pro (115), gpt-image-2 (190, ~90 s); all but the default need Studio or top-up credits",
+    },
+    "aspect-ratio": {
+      type: "string",
+      alias: "a",
+      description:
+        "Shape, width:height: 1:1 (default), 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9, 21:9; same credits as a square. flux-1-schnell and gpt-image-2 make 1:1 only, so pair another ratio with --model (e.g. sdxl-lightning or a nano-banana model)",
     },
     folder: {
       type: "string",
@@ -103,6 +113,12 @@ export default defineCommand({
         ? parseExpires(String(args["delete-after"]), "--delete-after")
         : undefined;
 
+    const aspectRatio =
+      args["aspect-ratio"] !== undefined ? String(args["aspect-ratio"]).trim() : undefined;
+    if (aspectRatio !== undefined && !(ASPECT_RATIOS as readonly string[]).includes(aspectRatio)) {
+      throw new CliError(`--aspect-ratio must be one of: ${ASPECT_RATIOS.join(", ")}.`);
+    }
+
     if (args.private && args.folder) {
       stderr("Note: --folder is ignored for --private images.");
     }
@@ -114,6 +130,7 @@ export default defineCommand({
       body: {
         prompt,
         ...(args.model ? { model: String(args.model) } : {}),
+        ...(aspectRatio !== undefined ? { aspect_ratio: aspectRatio } : {}),
         ...(args.folder ? { folder: String(args.folder) } : {}),
         ...(args.private ? { visibility: "private" } : {}),
         ...(signExpires !== undefined ? { sign_expires_in: signExpires } : {}),
@@ -132,7 +149,7 @@ export default defineCommand({
     const g = res.data.generation;
     // stderr only: stdout stays the bare URL so scripts and agents can capture it.
     stderr(
-      `Generated with ${g.model}: ${g.credits_charged} credit${g.credits_charged === 1 ? "" : "s"} used, ${g.credits_remaining} left this month.`
+      `Generated with ${g.model}${g.aspect_ratio && g.aspect_ratio !== "1:1" ? ` at ${g.aspect_ratio}` : ""}: ${g.credits_charged} credit${g.credits_charged === 1 ? "" : "s"} used, ${g.credits_remaining} left this month.`
     );
 
     if (args.json) {
