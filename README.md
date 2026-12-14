@@ -468,14 +468,19 @@ pixelvault generate "flat vector hero, a robot at a laptop, no text"   # prints 
 pixelvault generate a red bicycle --optimized         # unquoted words work; print the WebP/AVIF URL
 pixelvault generate "an og card" --model lucid-origin # Leonardo model (20 credits, Studio or top-up credits)
 pixelvault generate "a logo" --model gpt-image-2  # GPT Image 2 (190 credits, ~90 s)
+pixelvault generate "a wide blog hero" --model sdxl-lightning --aspect-ratio 16:9  # 1024×576
 pixelvault generate "a lake" --delete-after 1h        # auto-delete the image
 pixelvault generate "a lake" --private --expires 12h  # signed link
 ```
 
 Spends credits from your monthly grant: Free and Personal 10 (`flux-1-schnell` only), Studio 300. Credits per image:
 `flux-1-schnell` (default) and the SDXL models (`sdxl-lightning`, `sdxl-base`) 1, the Leonardo models (`lucid-origin`,
-`phoenix-1.0`) 20, `nano-banana-2-lite` and `nano-banana-2.1` 30, `nano-banana` 35, `nano-banana-2` 60,
-`nano-banana-pro` 115, `gpt-image-2` 190. Every model except the default needs Studio (or top-up credits), and all output 1024×1024.
+`phoenix-1.0`) 20, `nano-banana-2-lite` and `nano-banana-2.1` 30, `nano-banana` and `nano-banana-3` 35, `nano-banana-2` 60,
+`nano-banana-pro` 115, `gpt-image-2` 190. Every model except the default needs Studio (or top-up credits).
+Images are square (1024×1024) unless you pass `--aspect-ratio` (`1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`,
+`16:9`, `21:9`) at the same credits. `flux-1-schnell` and `gpt-image-2` make 1:1 only; the Nano Banana models make the
+exact ratio, and the SDXL and Leonardo models fit it inside 1024×1024 (16:9 is 1024×576). On Free or Personal, fit a
+square into a wide box with blur fill instead: `pixelvault get img_xyz -t "w=1200&h=640&fit=pad&background=blur"`.
 Most models take 3–15 s; `gpt-image-2` takes ~90 s, so let it run (don't retry a slow generate: it charges again).
 The premium models (Nano Banana, GPT Image) are capped at 1,000 credits/day per account (429 with `Retry-After`). A failed
 generation is refunded. stdout is just the URL (or `--json` for the full response); the credits used and left go to
@@ -522,8 +527,9 @@ pixelvault get img_xyz -t "w=400&fmt=webp"          # just print the transformed
 Transform params (`-t`/`--transform`) are the same URL params documented at
 <https://pixelvault.dev/docs/transforms/> — resize (`w`/`h`/`fit`), format (`fmt`),
 background removal (`segment=foreground`), effects (`blur`/`saturation`/`rotate`/…),
-and watermark (`tile=img_logo.png` — another of your own images). Reserved
-characters in values are percent-encoded for you (e.g. `background=#ffaa00`).
+padding (`fit=pad` with `background=white`, or `background=blur` to fill the padding with a
+blurred copy of the image), and watermark (`tile=img_logo.png` — another of your own images).
+Reserved characters in values are percent-encoded for you (e.g. `background=#ffaa00`).
 
 ### QR Codes
 
