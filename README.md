@@ -3,7 +3,7 @@
 [![npm](https://img.shields.io/npm/v/pixelvault-cli)](https://www.npmjs.com/package/pixelvault-cli)
 [![CI](https://github.com/pixelvault-dev/cli/actions/workflows/ci.yml/badge.svg)](https://github.com/pixelvault-dev/cli/actions/workflows/ci.yml)
 
-CLI for [PixelVault](https://pixelvault.dev) — agent-first media hosting for developers and AI coding agents.
+CLI for [PixelVault](https://pixelvault.dev) — agent-first media hosting for developers and AI coding agents. It wraps the [image hosting API](https://pixelvault.dev/image-hosting-api/), so anything the CLI does is also one HTTP call.
 
 ## Install
 
