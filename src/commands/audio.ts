@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { basename, extname } from "node:path";
-import { readFile, stat } from "node:fs/promises";
+import { basename, extname, join } from "node:path";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { defineCommand } from "citty";
 import { apiRequest, ApiRequestError } from "../lib/client.js";
 import { requireApiKey } from "../lib/config.js";
@@ -457,6 +457,163 @@ const enrich = defineCommand({
   },
 });
 
+type GeneratedAudio = Omit<AudioAsset, "enrichment">;
+
+interface AudioGeneration {
+  model: string;
+  credits_charged: number;
+  credits_remaining: number;
+  free_pack: boolean;
+  /** What PixelVault wrote for the source image (AI-written). */
+  derived_prompt?: string;
+}
+
+type GenerateAudioData =
+  | (GeneratedAudio & { generation: AudioGeneration })
+  | {
+      kind: "audio_pack";
+      collection_id: string;
+      variations_requested: number;
+      variations_returned: number;
+      items: GeneratedAudio[];
+      generation: AudioGeneration;
+    };
+
+function numberFlag(value: unknown, flag: string): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number(value);
+  if (String(value).trim() === "" || !Number.isFinite(parsed)) throw new CliError(`${flag} must be a number.`);
+  return parsed;
+}
+
+function sourceImage(value: string): Record<string, string> {
+  if (/^img_[A-Za-z0-9_-]+$/.test(value)) return { source_image_id: value };
+  if (isRemoteSource(value)) return { source_image_url: value };
+  throw new CliError(
+    `--image takes a hosted image: an img_ ID or an https URL. Host a local file first: pixelvault upload ${value} --delete-after 1h`,
+  );
+}
+
+/** Saves one generated file under its own name, or with its ID added when that name is taken. */
+async function saveAudio(audio: GeneratedAudio, dir: string): Promise<string> {
+  const response = await fetch(audio.url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const name = basename(audio.filename);
+  const path = join(dir, name);
+  try {
+    await writeFile(path, bytes, { flag: "wx" });
+    return path;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+  const extension = extname(name);
+  const freePath = join(dir, `${basename(name, extension)}-${audio.id}${extension}`);
+  await writeFile(freePath, bytes, { flag: "wx" });
+  return freePath;
+}
+
+const generate = defineCommand({
+  meta: {
+    name: "generate",
+    description: "Generate a sound effect, a pack of variations, a loop or music from a prompt or an image (beta; spends monthly AI credits)",
+  },
+  args: {
+    prompt: { type: "positional", description: "What it should sound like. Optional with --image", required: false },
+    model: { type: "string", alias: "m", description: "stable-audio-3-sfx (default, 20 credits) or stable-audio-3-music (35 credits)" },
+    variations: { type: "string", alias: "n", description: "Sound effects: make up to 8 different takes for one price, for sounds a game repeats. The model may make fewer" },
+    loop: { type: "boolean", description: "Sound effects: make it repeat without a gap (3-30 s), for ambience", default: false },
+    duration: { type: "string", alias: "d", description: "Length in seconds: 1-30 for sound effects (default 5), 5-60 for music (default 30); not with --variations" },
+    format: { type: "string", alias: "f", description: "wav (default for sound effects), mp3 (default for music) or ogg; --variations and --loop are always wav" },
+    image: { type: "string", alias: "i", description: "Make the sound for this image: an img_ ID or an https URL (1 more credit)" },
+    clean: { type: "boolean", description: "Keep the exact length: don't trim silence or level the peak of a WAV sound effect", default: true },
+    style: { type: "boolean", description: "Don't apply the project's saved audio style", default: true },
+    "out-dir": { type: "string", alias: "o", description: "Also save the files in this folder, and print their paths instead of URLs. Never overwrites a file" },
+    private: lifecycleOptions.private,
+    "link-expires": lifecycleOptions["link-expires"],
+    "delete-after": lifecycleOptions["delete-after"],
+    folder: lifecycleOptions.folder,
+    collection: lifecycleOptions.collection,
+    meta: lifecycleOptions.meta,
+    metadata: lifecycleOptions.metadata,
+    json: lifecycleOptions.json,
+  },
+  async run({ args }) {
+    const apiKey = requireApiKey();
+    // Every positional lands in `args._`, so an unquoted multi-word prompt works.
+    const prompt = args._.map(String).join(" ").trim();
+    if (!prompt && !args.image) {
+      throw new CliError('Give a prompt, an --image, or both, e.g. pixelvault audio generate "door creaking open".');
+    }
+    const options = lifecycleArgs(args as Record<string, unknown>);
+    const body = {
+      ...(prompt ? { prompt } : {}),
+      ...(args.image ? sourceImage(args.image) : {}),
+      ...(args.model ? { model: args.model } : {}),
+      ...(args.variations !== undefined ? { variations: numberFlag(args.variations, "--variations") } : {}),
+      ...(args.loop ? { loop: true } : {}),
+      ...(args.duration !== undefined ? { duration_seconds: numberFlag(args.duration, "--duration") } : {}),
+      ...(args.format ? { format: args.format } : {}),
+      ...(args.clean ? {} : { clean: false }),
+      ...(args.style ? {} : { apply_style: false }),
+      ...(options.visibility === "private" ? { visibility: "private" } : {}),
+      ...(options.signExpiresIn !== undefined ? { sign_expires_in: options.signExpiresIn } : {}),
+      ...(options.expiresIn !== undefined ? { expires_in: options.expiresIn } : {}),
+      ...(options.folder ? { folder: options.folder } : {}),
+      ...(options.collectionId ? { collection_id: options.collectionId } : {}),
+      ...(options.metadata ? { metadata: options.metadata } : {}),
+    };
+    // Before the request, so a folder that can't be written costs no credits.
+    const outDir = args["out-dir"];
+    if (outDir) await mkdir(outDir, { recursive: true });
+
+    const { data } = await apiRequest<DataResponse<GenerateAudioData>>({
+      method: "POST",
+      path: `${AUDIO_PATH}/generate`,
+      auth: apiKey,
+      body,
+    });
+    const files = data.kind === "audio_pack" ? data.items : [data];
+    if (args.private && files.some((file) => file.visibility !== "private")) {
+      throw new CliError("Refusing to report the audio: the server did not confirm it is private.");
+    }
+
+    const { generation } = data;
+    if (data.kind === "audio_pack" && data.variations_returned < data.variations_requested) {
+      stderr(`The model made ${data.variations_returned} separate sounds, not ${data.variations_requested}. Running it again costs credits again.`);
+    }
+    if (generation.derived_prompt) stderr(`Sound written for the image: ${generation.derived_prompt}`);
+    stderr(
+      `Generated with ${generation.model}: `
+      + (generation.free_pack
+        ? "your free sound pack is used."
+        : `${generation.credits_charged} credits used, ${generation.credits_remaining} left.`),
+    );
+
+    const paths: (string | null)[] = [];
+    if (outDir) {
+      for (const file of files) {
+        try {
+          paths.push(await saveAudio(file, outDir));
+        } catch (error) {
+          paths.push(null);
+          stderr(`Could not save ${file.filename}: ${error instanceof Error ? error.message : String(error)}. It is hosted at ${file.url}`);
+        }
+      }
+    }
+
+    if (args.json) {
+      const withPath = <T extends object>(file: T, index: number) => (outDir ? { ...file, path: paths[index] } : file);
+      jsonOut(data.kind === "audio_pack" ? { ...data, items: data.items.map(withPath) } : withPath(data, 0));
+    } else {
+      for (const line of outDir ? paths : files.map((file) => file.url)) if (line) stdout(line);
+    }
+    if (paths.includes(null)) {
+      throw new CliError("Some files were generated but not saved. Download them from the URLs above; don't generate them again.");
+    }
+  },
+});
+
 const remove = defineCommand({
   meta: { name: "delete", description: "Permanently delete an audio original" },
   args: { id: { type: "positional", description: "Stable aud_ asset ID", required: true } },
@@ -470,6 +627,6 @@ const remove = defineCommand({
 });
 
 export default defineCommand({
-  meta: { name: "audio", description: "Host, transcribe, and manage original audio files" },
-  subCommands: { upload, enrich, list, get, update, sign, delete: remove },
+  meta: { name: "audio", description: "Generate, host, transcribe, and manage audio files" },
+  subCommands: { generate, upload, enrich, list, get, update, sign, delete: remove },
 });

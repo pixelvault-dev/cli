@@ -80,6 +80,9 @@ pixelvault audio enrich aud_xyz --timeout 1200 --json
 # Enqueue and return the stable asset/job IDs immediately
 pixelvault audio enrich episode.m4a --no-wait --json
 
+# Generate a pack of 8 footsteps and save the WAV files in a project (beta)
+pixelvault audio generate "Leather boot footstep on gravel" --variations 8 -o assets/sfx
+
 # Hosting-only, discovery, fresh private links, or deletion
 pixelvault audio upload "https://media.example.com/episode.ogg" --json
 pixelvault audio list --folder podcasts --json
@@ -152,6 +155,7 @@ The CLI is designed for AI coding agents. Output contract:
 - `upload --markdown` and `save --markdown` print one PR-ready snippet per file instead of the URL (cannot be combined with `--json`). Public images embed and link to their `pixelvault.dev/i/...` share page. GitHub won't play an MP4 hosted elsewhere, so a video prints two lines: its poster linked to the share page (which has a player), then `▶ [Play name](<share page>) · [MP4](<url>)`. Signed (`--private`) and custom-domain URLs have no share page, so they link the URL itself. With `upload --social` the snippet still links the original video's share page. Audio and PDFs are plain links to their share page (a player, or for a PDF a viewer, since PDFs download when opened from the CDN); keyless uploads link the file
 - `optimize-video` converts an existing upload, waits for the derived social-ready URL, and prints only that URL; `--no-wait` enqueues and returns, while `--json` returns the full state
 - `enrich-video` uploads a local MP4 or reuses an existing `vid_` asset, starts or resumes transcript + storyboard enrichment, and reports the stable asset/job IDs before bounded polling. Completed jobs also list `show_notes` (Markdown) and, with 3+ topics, `chapters` (JSON) artifacts
+- `audio generate` makes a sound effect, a pack of variations, a loop or music from a prompt or an image, and prints one URL per file. With `-o <folder>` it also saves the files there, without overwriting any, and prints their paths instead. `--json` returns the full response (with `path` on each saved file); credits and notes go to stderr. Not idempotent: a retry makes and charges a new sound
 - `audio upload` hosts original MP3, PCM/float WAV, AAC M4A, or Opus/Vorbis OGG from a local path or public URL; actual bytes are validated. Audio limits: Free 25 MB, Personal and Studio 100 MB (no plan accepts more). `--json` returns the stable `aud_` ID, detected codec/duration/sample rate/channels, privacy, and expiry
 - `audio enrich` accepts the same local or imported sources or an existing `aud_` ID, starts or resumes transcription, and returns original plus available text, WebVTT, and timestamped JSON artifacts, plus `show_notes` and `chapters` when generated. It reports stable asset/job IDs before bounded polling; local timeout never cancels the server job
 - `audio list|get|update|sign|delete` cover discovery, organization, fresh private original/transcript links, and deletion without public fallbacks
@@ -194,6 +198,7 @@ npx pixelvault-cli upload build-output.png
 | `generate-poster <id>` | Create a poster frame for a hosted video that has none (prints the poster URL; 1 s of video-optimization allowance) |
 | `enrich-video <file.mp4\|vid_id>` | Upload or resume transcript + storyboard enrichment, with bounded polling and structured artifact access data |
 | `digest <vid_id>` | Print a transcribed video as Markdown an AI agent can read: the links, a `[m:ss]` transcript and the storyboard frame sheets (`-o` saves it, `--json` returns the API JSON) |
+| `audio generate [prompt]` | Generate a sound effect, a pack of up to 8 variations, a loop or music from a prompt or an image, hosted and optionally saved to a folder (beta; spends monthly AI credits) |
 | `audio upload <path-or-url>` | Host original MP3/WAV/M4A/OGG bytes with privacy, TTL, metadata, organization, and retry safety |
 | `audio enrich <path-or-url-or-aud_id>` | Host or resume audio transcription with bounded polling and typed artifact access data |
 | `audio list\|get\|update\|sign\|delete` | Discover and manage audio and transcript lifecycle by stable `aud_` asset ID |
@@ -485,6 +490,30 @@ Most models take 3–15 s; `gpt-image-2` takes ~90 s, so let it run (don't retry
 The premium models (Nano Banana, GPT Image) are capped at 1,000 credits/day per account (429 with `Retry-After`). A failed
 generation is refunded. stdout is just the URL (or `--json` for the full response); the credits used and left go to
 stderr. Needs a secret key and a verified email. `pixelvault usage` shows your credits.
+
+### Audio Generate Options
+
+In beta: models, limits and credit prices may change.
+
+```bash
+pixelvault audio generate "Heavy wooden door slamming shut"                      # one WAV sound effect
+pixelvault audio generate "Sword hit on metal armor" --variations 8 -o assets/sfx  # up to 8 takes, saved as files
+pixelvault audio generate "Steady rain on a tin roof" --loop --duration 12       # ambience that repeats without a gap
+pixelvault audio generate --image img_xyz                                        # a sound for an image
+pixelvault audio generate "Calm menu music, soft piano" --model stable-audio-3-music
+```
+
+- **Credits:** a sound effect, pack or loop costs 20, music 35, and an image adds 1, from the same monthly credits as
+  `generate`. A failed generation is refunded.
+- **Plans:** Studio. Free and Personal get one free sound pack per account, ever (`--variations` of 2 or more);
+  `pixelvault usage` shows if it is left.
+- **Packs** can hold fewer sounds than you asked for, and each sound counts as one upload. `--variations` and `--loop`
+  can't be combined, and work only with the sound effects model, in WAV.
+- **Images** must be hosted: for a local file, run `pixelvault upload shot.png --delete-after 1h` and pass the URL.
+- **Style:** a project's saved audio style goes in front of every prompt; `--no-style` skips it.
+- It usually takes 3 to 30 seconds. Don't retry a slow one: it charges again.
+
+Needs a secret key and a verified email. Guide: https://pixelvault.dev/docs/guides/generate-audio/
 
 ### Optimize Options
 
