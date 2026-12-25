@@ -98,7 +98,7 @@ describe("usage / keys commands", () => {
         },
       });
       await usage.run!({ args: { json: false } } as any);
-      expect(out).toContain("AI images: 1 credits used / 10 limit / 9 remaining");
+      expect(out).toContain("AI images & audio: 1 credits used / 10 limit / 9 remaining");
     });
 
     it("omits the AI line for an API that doesn't report credits", async () => {

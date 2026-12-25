@@ -34,12 +34,14 @@ export interface UsageData {
     measured_at: string | null;
     freshness: "near_real_time" | "delayed" | "unavailable" | "not_applicable";
   };
-  /** AI image-generation credits (`pixelvault generate`) for the month. */
+  /** AI generation credits for the month, shared by `generate` and `audio generate`. */
   generation?: {
     credits_used: number;
     credits_limit: number;
     credits_remaining: number;
   };
+  /** The one free sound pack Free and Personal accounts get. */
+  audio_generation?: { free_packs_remaining: number };
   editing?: {
     credits_used: number;
     credits_limit: number;
@@ -103,8 +105,11 @@ export function renderUsage(d: UsageData): string[] {
     })(),
     ...(d.generation
       ? [
-          `AI images: ${d.generation.credits_used} credits used / ${d.generation.credits_limit} limit / ${d.generation.credits_remaining} remaining`,
+          `AI images & audio: ${d.generation.credits_used} credits used / ${d.generation.credits_limit} limit / ${d.generation.credits_remaining} remaining`,
         ]
+      : []),
+    ...(d.audio_generation?.free_packs_remaining
+      ? [`Free sound pack: ${d.audio_generation.free_packs_remaining} left (pixelvault audio generate --variations 8)`]
       : []),
     ...(d.editing
       ? [
