@@ -490,7 +490,7 @@ function sourceImage(value: string): Record<string, string> {
   if (/^img_[A-Za-z0-9_-]+$/.test(value)) return { source_image_id: value };
   if (isRemoteSource(value)) return { source_image_url: value };
   throw new CliError(
-    `--image takes a hosted image: an img_ ID or an https URL. Host a local file first: pixelvault upload ${value} --delete-after 1h`,
+    `--image takes a hosted image: an img_ ID or an https URL. Host a local file first and pass its ID: pixelvault upload ${value} --private --json`,
   );
 }
 

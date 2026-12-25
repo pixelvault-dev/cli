@@ -509,7 +509,8 @@ pixelvault audio generate "Calm menu music, soft piano" --model stable-audio-3-m
   `pixelvault usage` shows if it is left.
 - **Packs** can hold fewer sounds than you asked for, and each sound counts as one upload. `--variations` and `--loop`
   can't be combined, and work only with the sound effects model, in WAV.
-- **Images** must be hosted: for a local file, run `pixelvault upload shot.png --delete-after 1h` and pass the URL.
+- **Images** must be hosted: for a local file, run `pixelvault upload shot.png --private --json` and pass
+  its `id`. Private images work.
 - **Style:** a project's saved audio style goes in front of every prompt; `--no-style` skips it.
 - It usually takes 3 to 30 seconds. Don't retry a slow one: it charges again.
 
