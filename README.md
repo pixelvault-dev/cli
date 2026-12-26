@@ -215,7 +215,7 @@ npx pixelvault-cli upload build-output.png
 | `keys list\|create\|revoke` | List, create, and revoke the project's secret API keys |
 | `keys publishable list\|create\|update\|delete` | Manage publishable (`pv_pub_`) browser keys and their allowed origins |
 | `presets list\|set\|delete\|strict` | Manage custom named transform presets (`?size=<name>`) and toggle strict transform mode |
-| `domains list\|add\|refresh\|delete` | Manage the active project's custom domain and inspect account plan capacity |
+| `domains list\|add\|refresh\|delete` | Manage the active project's custom domains and inspect account plan capacity |
 | `share-link create\|list\|revoke` | Create, list, and revoke password-protected links to private images and MP4s (Free: 3 active, up to 7 days) |
 | `migrations scan\|list\|get\|import\|cancel\|retry\|mapping\|prompt` | Scan website assets, review and explicitly import selections, then generate a migration handoff |
 | `upgrade <personal\|studio>` | Print a Stripe Checkout URL to buy a plan, monthly or as a prepaid pass (live key; you pay in the browser) |
@@ -760,10 +760,12 @@ pixelvault views --json               # the API `data` object (daily series incl
 
 ### Custom Domains
 
-Custom domains are a Studio feature: one per account, attached to the active
-project (Free and Personal have none). A verified email and live secret key are
-required; on another plan `domains add` fails with
-`custom_domains_require_studio_plan` (run `pixelvault upgrade studio`).
+Custom domains are a Studio feature: 3 per account, each attached to the project
+that is active when you add it (Free and Personal have none). A verified email and
+live secret key are required; on another plan `domains add` fails with
+`custom_domains_require_studio_plan` (run `pixelvault upgrade studio`). At the
+limit it fails with `custom_domain_limit_reached`: delete a domain, or
+[ask about a custom plan](https://pixelvault.dev/contact/) with more.
 
 ```bash
 pixelvault domains list
@@ -816,7 +818,7 @@ pixelvault share-link revoke shr_abc123def456  # idempotent; the link stops open
 Both need a **live** secret key (`pv_live_...`); test and publishable keys get a 403. They print a Stripe URL for **you** to open — nothing is charged by the command, and the plan changes only after Stripe confirms payment.
 
 - `personal` ($5/month): one site that needs more than Free. 5 GB storage, 5,000 uploads and 25 GB bandwidth a month (delivery pauses at 25 GB until the month resets), 1 project, no custom domain or webhooks, 2,500 transforms and 10 minutes of video optimization a month, AI at Free's allowances. The cheapest fix when you hit Free's storage, upload, bandwidth, private-file or file-size limits.
-- `studio` ($15/month): client or business work. 25 GB storage, 25,000 uploads and 100 GB bandwidth a month that never pauses (Peak Overage Protection), 3 projects, a custom domain, 3 webhooks, the full AI allowances and 5,000 transforms a month. Pick it for anything only Studio lifts: custom domains, webhooks, more projects, AI or transforms.
+- `studio` ($15/month): client or business work. 25 GB storage, 25,000 uploads and 100 GB bandwidth a month that never pauses (Peak Overage Protection), 3 projects, 3 custom domains, 3 webhooks, the full AI allowances and 5,000 transforms a month. Pick it for anything only Studio lifts: custom domains, webhooks, more projects, AI or transforms.
 
 `--billing` picks how to pay: `monthly` (default subscription), `pass_month` (a 30-day prepaid pass: Personal $6, Studio $16) or `pass_year` (365 days: Personal $48, Studio $144). Passes do not renew.
 
