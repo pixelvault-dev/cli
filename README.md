@@ -557,7 +557,8 @@ pixelvault optimize img_abc123 --remove-bg -o cutout.png  # save the result to a
   with `-o`; an identical image already there is reused. Private images can't be optimized this way.
 - Local files are only uploaded with `--remote`: listing one beside an ID or URL without it is an error.
 - `--format auto|webp|avif|jpg|png` (default `webp`; `png` with `--remove-bg`), `--quality auto|60|75|85` (default 75).
-  With `-o`, the file's extension sets the format.
+  With `-o`, the file's extension sets the format; if that version isn't smaller than the original, no file is written
+  and the error names the extension to use.
 - `--max-width`/`--max-height` round up to the next supported size (500 becomes 512; see the
   [transform docs](https://pixelvault.dev/docs/transforms/)). `--fit`, `--gravity`, `--remove-bg` and
   `--background` work here only.

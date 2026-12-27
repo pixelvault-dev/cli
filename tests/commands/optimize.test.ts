@@ -13,6 +13,7 @@ import optimizeCmd, {
   outputExt,
   parsePositiveInt,
   remoteOutputFormat,
+  sniffFormat,
   type Mode,
 } from "../../src/commands/optimize.js";
 
@@ -486,6 +487,29 @@ describe("optimize command (remote mode)", () => {
     expect(remoteOutputFormat("noext", "avif")).toBe("avif");
     expect(() => remoteOutputFormat("a.png", "webp")).toThrow(/pick one/);
     expect(() => remoteOutputFormat("a.webp", "auto")).toThrow(/pick one/);
+  });
+
+  it("-o doesn't save the original's bytes under another format's extension", async () => {
+    const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#f00" } }).png().toBuffer();
+    mockApi({}, png); // the CDN labels these image/webp too
+    const res = await run(["img_1", "-o", join(dir, "out.webp")]);
+    expect(res.exitCode).toBe(1);
+    expect(res.err).toMatch(/returned the original png.*\.png output file/);
+    expect(existsSync(join(dir, "out.webp"))).toBe(false);
+
+    process.exitCode = undefined;
+    expect((await run(["img_1", "-o", join(dir, "out.png")])).exitCode).toBeUndefined();
+    expect(readFileSync(join(dir, "out.png")).equals(png)).toBe(true);
+  });
+
+  it("recognizes every format the API returns", async () => {
+    const img = sharp({ create: { width: 16, height: 16, channels: 3, background: "#f00" } });
+    expect(sniffFormat(await img.clone().png().toBuffer())).toBe("png");
+    expect(sniffFormat(await img.clone().jpeg().toBuffer())).toBe("jpg");
+    expect(sniffFormat(await img.clone().webp().toBuffer())).toBe("webp");
+    expect(sniffFormat(await img.clone().avif().toBuffer())).toBe("avif");
+    expect(sniffFormat(await img.clone().gif().toBuffer())).toBe("gif");
+    expect(sniffFormat(Buffer.from("<svg/>"))).toBeUndefined();
   });
 
   it("-o refuses to overwrite the input or write an empty file", async () => {
