@@ -131,6 +131,16 @@ export function remoteOutputFormat(output: string, format: string | undefined): 
   return fromExt;
 }
 
+/** The raster format of these bytes, from their signature; undefined when it isn't one the API returns. */
+export function sniffFormat(bytes: Buffer): "png" | "jpg" | "webp" | "avif" | "gif" | undefined {
+  if (bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) return "png";
+  if (bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return "jpg";
+  if (bytes.toString("latin1", 0, 3) === "GIF") return "gif";
+  if (bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WEBP") return "webp";
+  if (/^ftypavi[fs]$/.test(bytes.toString("latin1", 4, 12))) return "avif";
+  return undefined;
+}
+
 /** Parse a positive-integer flag, or undefined when unset. */
 export function parsePositiveInt(name: string, value: unknown): number | undefined {
   if (value === undefined || value === null || value === "") return undefined;
@@ -637,8 +647,6 @@ async function runRemoteOptimize(
         });
         const outBytes = Buffer.from(await res.arrayBuffer());
         if (outBytes.length === 0) throw new CliError("Downloaded 0 bytes; refusing to write an empty file.");
-        writeAtomic(outputPath, outBytes);
-
         const origHeader = Number(res.headers.get("X-PixelVault-Original-Bytes"));
         const optHeader = Number(res.headers.get("X-PixelVault-Optimized-Bytes"));
         const savedHeader = Number(res.headers.get("X-PixelVault-Savings-Percent"));
@@ -646,8 +654,6 @@ async function runRemoteOptimize(
         const idHeader = res.headers.get("X-PixelVault-Image-Id") ?? undefined;
         const alreadyOptimal = res.headers.get("X-PixelVault-Already-Optimal") === "true";
 
-        row.status = "optimized";
-        row.output = outputPath;
         row.url = urlHeader;
         if (idHeader) row.id = idHeader;
         row.input_bytes = Number.isFinite(origHeader) && origHeader > 0 ? origHeader : outBytes.length;
@@ -656,6 +662,19 @@ async function runRemoteOptimize(
           ? Math.round(savedHeader)
           : savedPercent(row.input_bytes, row.output_bytes);
         row.already_optimal = alreadyOptimal;
+
+        // When the converted image isn't smaller the CDN returns the original's bytes, still
+        // labelled with the requested type, so check the bytes and not Content-Type.
+        const got = sniffFormat(outBytes);
+        const wanted = remoteOutputFormat(outputPath, undefined);
+        if (got && wanted && got !== wanted) {
+          throw new CliError(
+            `the ${wanted} version isn't smaller, so PixelVault returned the original ${got}. No file was written; use a .${got} output file to keep it.`
+          );
+        }
+        writeAtomic(outputPath, outBytes);
+        row.status = "optimized";
+        row.output = outputPath;
       } else {
         const res = await apiRequest<RemoteOptimizeResponse>({
           method: "POST",
