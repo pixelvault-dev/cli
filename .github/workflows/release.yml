@@ -1,5 +1,9 @@
 name: Release
 
+# Auth: npm Trusted Publishing (OIDC), no token. pixelvault-cli has a trusted
+# publisher on npmjs.com (Settings → Trusted Publisher → GitHub Actions:
+# pixelvault-dev / cli / release.yml, with `npm publish` allowed).
+
 on:
   push:
     tags:
@@ -18,9 +22,9 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
           cache: npm
+      - name: Use an npm with Trusted Publishing support (>= 11.5.1)
+        run: npm install -g npm@^11.5.1
       - run: npm ci
       - run: npm run build
       - run: npm run test
       - run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
