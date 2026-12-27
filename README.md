@@ -193,7 +193,7 @@ npx pixelvault-cli upload build-output.png
 | `list` | List uploaded images (filter by `--tag`, `--search`, `--meta`) |
 | `tags` | List the AI tags on your described images with counts |
 | `describe <id>` | Write an AI description (alt text, caption, OCR, tags) for an image you already uploaded |
-| `optimize <files...>` | Compress images locally — no account needed (resize, convert, strip metadata; never writes a bigger file) |
+| `optimize <files...>` | Compress images locally — no account needed (resize, convert, strip metadata; never writes a bigger file). An `img_` ID, a URL or `--remote` optimizes on PixelVault instead |
 | `optimize-video <id>` | Preserve a hosted MP4 and create a social-ready H.264/AAC fast-start copy |
 | `generate-poster <id>` | Create a poster frame for a hosted video that has none (prints the poster URL; 1 s of video-optimization allowance) |
 | `enrich-video <file.mp4\|vid_id>` | Upload or resume transcript + storyboard enrichment, with bounded polling and structured artifact access data |
@@ -518,7 +518,7 @@ Needs a secret key and a verified email. Guide: https://pixelvault.dev/docs/guid
 
 ### Optimize Options
 
-Compress images on your machine. No account, no API key, nothing is uploaded (unless you pass `--host`).
+Compress images on your machine. No account, no API key, nothing is uploaded (unless you pass `--host` or `--remote`).
 
 ```bash
 pixelvault optimize hero.png                              # writes hero.optimized.png beside it
@@ -543,6 +543,26 @@ pixelvault optimize hero.png --host                       # optimize, upload, pr
 - A corrupt or oversized (>100 MP / >100 MB) image is reported as a failure and the command exits 1.
 - Output: result paths (or hosted URLs with `--host`) on stdout, per-file savings on stderr. `--json` always
   prints an array. With `--host`, a failed upload is reported without losing the local result.
+
+#### On PixelVault (`--remote`, `img_` IDs and URLs)
+
+```bash
+pixelvault optimize img_abc123                            # hosted image: prints its optimized URL
+pixelvault optimize https://example.com/hero.png          # import, optimize, print the URL
+pixelvault optimize hero.png --remote --format avif       # upload and optimize a local file
+pixelvault optimize img_abc123 --remove-bg -o cutout.png  # save the result to a file
+```
+
+- Needs an API key. URLs (https only) and local files are stored in your project as **public** images, also
+  with `-o`; an identical image already there is reused. Private images can't be optimized this way.
+- Local files are only uploaded with `--remote`: listing one beside an ID or URL without it is an error.
+- `--format auto|webp|avif|jpg|png` (default `webp`; `png` with `--remove-bg`), `--quality auto|60|75|85` (default 75).
+  With `-o`, the file's extension sets the format.
+- `--max-width`/`--max-height` round up to the next supported size (500 becomes 512; see the
+  [transform docs](https://pixelvault.dev/docs/transforms/)). `--fit`, `--gravity`, `--remove-bg` and
+  `--background` work here only.
+- `--dry-run`, `--in-place`, `--out-dir` and `--recursive` are for local files only. `--json` also has `id`,
+  `already_optimal` and, with a custom domain, `branded_url`.
 
 ### Get Options
 
