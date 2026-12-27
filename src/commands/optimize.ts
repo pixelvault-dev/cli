@@ -51,6 +51,7 @@ interface RemoteOptimizeResponse {
     id: string;
     original_url: string;
     optimized_url: string;
+    /** Same file on the project's custom domain; reported in --json only. */
     branded_url?: string;
     original_bytes: number;
     optimized_bytes: number;
@@ -91,6 +92,7 @@ interface Row {
   output_bytes: number;
   saved_percent: number;
   url?: string;
+  branded_url?: string;
   upload_error?: string;
   id?: string;
   already_optimal?: boolean;
@@ -112,6 +114,21 @@ function parseRemoteQuality(raw: unknown): "auto" | 60 | 75 | 85 | undefined {
     throw new CliError(`--quality must be one of: ${REMOTE_QUALITIES.join(", ")} in remote mode.`);
   }
   return val === "auto" ? "auto" : (Number(val) as 60 | 75 | 85);
+}
+
+/**
+ * The format to request for `-o`: the file's extension has to match the bytes, so it
+ * picks the format when --format is unset and must agree with it otherwise. Undefined
+ * for extensions that name no convertible format (the API's default applies).
+ */
+export function remoteOutputFormat(output: string, format: string | undefined): string | undefined {
+  const ext = extname(output).slice(1).toLowerCase();
+  const fromExt = ext === "jpeg" ? "jpg" : ext;
+  if (fromExt === "auto" || !(REMOTE_FORMATS as readonly string[]).includes(fromExt)) return format;
+  if (format !== undefined && format !== fromExt) {
+    throw new CliError(`${output} is a .${ext} file but --format is ${format}; pick one.`);
+  }
+  return fromExt;
 }
 
 /** Parse a positive-integer flag, or undefined when unset. */
@@ -270,7 +287,7 @@ export default defineCommand({
   meta: {
     name: "optimize",
     description:
-      "Compress images locally (no account needed) or remotely via POST /v1/images/optimize (--remote, image ID, or URL)",
+      "Compress images on this machine (no account needed), or on PixelVault with --remote, an image ID or a URL",
   },
   args: {
     files: {
@@ -282,8 +299,8 @@ export default defineCommand({
       type: "string",
       description: "Output format: keep (local default), auto (remote), webp, avif, jpg, png",
     },
-    "max-width": { type: "string", description: "Downscale to at most this width in px (never upscales)" },
-    "max-height": { type: "string", description: "Downscale to at most this height in px (never upscales)" },
+    "max-width": { type: "string", description: "Downscale to at most this width in px (never upscales; remote rounds up to the next supported size)" },
+    "max-height": { type: "string", description: "Downscale to at most this height in px (never upscales; remote rounds up to the next supported size)" },
     quality: {
       type: "string",
       description: "Local: 1-100 (default 80). Remote: auto, 60, 75 (default), or 85",
@@ -309,7 +326,7 @@ export default defineCommand({
     },
     remote: {
       type: "boolean",
-      description: "Optimize via POST /v1/images/optimize on PixelVault (auto-enabled for img_* IDs and URLs)",
+      description: "Optimize on PixelVault instead of this machine: uploads local files and hosts them publicly (needs an API key; automatic for img_* IDs and URLs)",
       default: false,
     },
     "remove-bg": {
@@ -332,16 +349,24 @@ export default defineCommand({
     output: {
       type: "string",
       alias: "o",
-      description: "Download optimized bytes to this path (remote mode, single input only)",
+      description: "Save the optimized image to this path; its extension sets the format (remote mode, single input only)",
     },
     json: { type: "boolean", description: "Output a JSON report (always an array)", default: false },
   },
   async run({ args }) {
     const paths = args._.length ? args._.map(String) : [String(args.files)];
     const outputPath = args.output ? String(args.output) : undefined;
-    const isRemote = Boolean(args.remote) || paths.some(isRemoteTarget);
+    const hasRemoteTarget = paths.some(isRemoteTarget);
 
-    if (isRemote) {
+    if (args.remote || hasRemoteTarget) {
+      // Local files stay on this machine unless --remote says otherwise: one hosted ID
+      // or URL in the list must not upload the files next to it.
+      const local = args.remote ? undefined : paths.find((p) => !isRemoteTarget(p));
+      if (local !== undefined) {
+        throw new CliError(
+          `${local} is a local file, but the list also has hosted IDs or URLs. Add --remote to upload it too, or run them separately.`
+        );
+      }
       await runRemoteOptimize(args, paths, outputPath);
       return;
     }
@@ -509,9 +534,15 @@ async function runRemoteOptimize(
     throw new CliError("--output can only be used with a single input.");
   }
 
-  const format = args.format ? String(args.format).trim().toLowerCase() : undefined;
+  let format = args.format ? String(args.format).trim().toLowerCase() : undefined;
   if (format !== undefined && !(REMOTE_FORMATS as readonly string[]).includes(format)) {
     throw new CliError(`--format must be one of: ${REMOTE_FORMATS.join(", ")} in remote mode.`);
+  }
+  if (outputPath) {
+    format = remoteOutputFormat(outputPath, format);
+    if (paths.some((p) => !isRemoteTarget(p) && resolve(p) === resolve(outputPath))) {
+      throw new CliError(`${outputPath} is the input file; choose a different --output.`);
+    }
   }
   const quality = parseRemoteQuality(args.quality);
   const width = parsePositiveInt("--max-width", args["max-width"]);
@@ -566,7 +597,8 @@ async function runRemoteOptimize(
       if (isId) {
         body = { id: target, ...sharedOptions };
       } else if (isUrl) {
-        body = { url: target, ...sharedOptions };
+        // dedupe: running this again reuses the stored original instead of adding a copy.
+        body = { url: target, dedupe: true, ...sharedOptions };
       } else {
         let st;
         try {
@@ -588,7 +620,9 @@ async function runRemoteOptimize(
         requestPath = `/v1/images/optimize${buildQueryString()}`;
         rawBody = new Uint8Array(bytes);
         headers["Content-Type"] = mime;
-        headers["X-PixelVault-Filename"] = basename(target);
+        // Headers are Latin-1 only; macOS screenshot names hold a U+202F space. The API decodes this.
+        headers["X-PixelVault-Filename"] = encodeURIComponent(basename(target));
+        headers["X-PixelVault-Dedupe"] = "true";
       }
 
       if (outputPath) {
@@ -602,6 +636,7 @@ async function runRemoteOptimize(
           headers,
         });
         const outBytes = Buffer.from(await res.arrayBuffer());
+        if (outBytes.length === 0) throw new CliError("Downloaded 0 bytes; refusing to write an empty file.");
         writeAtomic(outputPath, outBytes);
 
         const origHeader = Number(res.headers.get("X-PixelVault-Original-Bytes"));
@@ -633,7 +668,8 @@ async function runRemoteOptimize(
         const d = res.data;
         row.status = "optimized";
         row.id = d.id;
-        row.url = d.branded_url ?? d.optimized_url;
+        row.url = d.optimized_url;
+        if (d.branded_url) row.branded_url = d.branded_url;
         row.input_bytes = d.original_bytes;
         row.output_bytes = d.optimized_bytes;
         row.saved_percent = Math.round(d.savings_percent);
