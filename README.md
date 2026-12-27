@@ -20,16 +20,13 @@ npx pixelvault-cli upload photo.jpg
 ## Quick Start
 
 ```bash
-# Create an account (prompts for email + optional password)
-pixelvault register
-
-# Non-interactive / agent signup — no password, key saved automatically
-pixelvault register --email you@example.com --passwordless
-
-# Already have an account (including GitHub/Google sign-up)? Sign in with an
-# emailed 6-digit code instead of registering again
+# Get an API key: emails a 6-digit code, and creates a free account if the
+# address has none (GitHub/Google sign-ups sign in the same way)
 pixelvault login --email you@example.com              # sends the code
 pixelvault login --email you@example.com --code 123456 # saves an API key
+
+# Or create an account interactively (prompts for email + optional password)
+pixelvault register
 
 # Upload an image — prints the URL to stdout
 pixelvault upload screenshot.png
@@ -83,6 +80,9 @@ pixelvault audio enrich aud_xyz --timeout 1200 --json
 # Enqueue and return the stable asset/job IDs immediately
 pixelvault audio enrich episode.m4a --no-wait --json
 
+# Generate a pack of 8 footsteps and save the WAV files in a project (beta)
+pixelvault audio generate "Leather boot footstep on gravel" --variations 8 -o assets/sfx
+
 # Hosting-only, discovery, fresh private links, or deletion
 pixelvault audio upload "https://media.example.com/episode.ogg" --json
 pixelvault audio list --folder podcasts --json
@@ -100,14 +100,19 @@ pixelvault get img_xyz -o thumb.webp -t "w=400&fmt=webp"   # download a transfor
 # Mint a time-limited signed URL for a private image (optionally transformed)
 pixelvault sign-url img_private --expires 1h -t "w=800&fmt=auto&watermark=img_logo.png"
 
+# QR code for a hosted file (image, PDF, MP4 or audio): prints the URL it opens
+pixelvault qr img_xyz                    # in a terminal, also draws the code to scan
+pixelvault qr vid_xyz --share -o qr.png  # opens the share page player; saves a 1024 px PNG
+
 # Manage reusable named transform presets and strict mode
 pixelvault presets set avatar "w=256&h=256&fit=cover&gravity=face&dpr=2&fmt=auto"
 pixelvault presets list
 pixelvault presets strict on
 pixelvault presets delete avatar
 
-# Delete an image
+# Delete a hosted file: image or PDF (img_), MP4 (vid_, with its poster, transcript and storyboard) or audio (aud_)
 pixelvault delete img_xyz
+pixelvault delete vid_xyz
 
 # Check quota before a bulk upload
 pixelvault usage
@@ -128,7 +133,7 @@ pixelvault domains add media.example.com
 pixelvault domains refresh dom_abc123
 pixelvault upload photo.jpg --branded
 
-# Password-protect a private image or MP4 (Starter/Pro); prints the /s/ link
+# Password-protect a private image or MP4; prints the /s/ link
 printf '%s\n' "$SHARE_PASSWORD" | pixelvault share-link create img_xyz --password-stdin --expires 7d
 pixelvault share-link revoke shr_abc123def456
 
@@ -145,12 +150,13 @@ The CLI is designed for AI coding agents. Output contract:
 
 - `upload` prints **only the URL** to stdout for images, PDFs, and MP4 videos. PDFs are served as forced downloads and do not support image transforms. Add `--optimized` for the smaller WebP/AVIF image variant; it falls back to the original URL for SVG, GIF, PDF, and private images
 - Media JSON keeps the canonical `url` and includes optional `branded_url` when the active project has a ready custom domain. Add `--branded` to `upload`, `list`, `get`, or `audio upload|list|get|update|sign` to print it, with canonical fallback
-- `upload` streams local MP4, MOV and WebM files and automatically switches to multipart upload above 100 MB. It also accepts public video URLs and has PixelVault import them directly. MOV and WebM are converted to an H.264/AAC MP4 that plays everywhere (up to 60 seconds and 100 MB, using the monthly social-ready allowance; longer files fail before anything is stored, so convert them first). `--normalize` asks for the same on an MP4 (a lossless fast-start fix at any length, or conversion of HEVC and other codecs up to 60 s) and turns a GIF into an MP4 instead of an image; a line on stderr says what was converted. `--private [--expires 12h]` returns signed video and poster URLs. `--social` requests a separate H.264/AAC fast-start copy, waits for it, and prints the post-ready URL while preserving the original; `--json` returns both `original_url` and `social_ready_url`. Every video response includes duration, dimensions, codecs, fast-start status, social-compatibility warnings and `normalization`. Video limits: Free 25 MB, Starter 100 MB, Pro 250 MB
+- `upload` streams local MP4, MOV and WebM files. It also accepts public video URLs and has PixelVault import them directly. MOV and WebM are converted to an H.264/AAC MP4 that plays everywhere (up to 60 seconds and 100 MB, using the monthly social-ready allowance; longer files fail before anything is stored, so convert them first). `--normalize` asks for the same on an MP4 (a lossless fast-start fix at any length, or conversion of HEVC and other codecs up to 60 s) and turns a GIF into an MP4 instead of an image; a line on stderr says what was converted. `--private [--expires 12h]` returns signed video and poster URLs. `--social` requests a separate H.264/AAC fast-start copy, waits for it, and prints the post-ready URL while preserving the original; `--json` returns both `original_url` and `social_ready_url`. Every video response includes duration, dimensions, codecs, fast-start status, social-compatibility warnings and `normalization`. Video limits: Free 25 MB, Personal and Studio 100 MB; no plan accepts a larger video, so a local file over 100 MB fails before anything is sent
 - `save` keeps a link that will expire, or a local file up to 10 MB, at a permanent URL without choosing the endpoint: PixelVault identifies image, PDF, MP4, MOV, WebM or audio from the bytes (`POST /v1/media`; MOV and WebM become MP4). It prints only the URL, or `--markdown` for a snippet (described next). HEIC and FLAC fail with `unsupported_media_type`; convert them first. `--json` includes `kind` and `source_host`
-- `upload --markdown` and `save --markdown` print one PR-ready snippet per file instead of the URL (cannot be combined with `--json`). Public images embed and link to their `pixelvault.dev/i/...` share page. GitHub won't play an MP4 hosted elsewhere, so a video prints two lines: its poster linked to the share page (which has a player), then `▶ [Play name](<share page>) · [MP4](<url>)`. Signed (`--private`) and custom-domain URLs have no share page, so they link the URL itself. With `upload --social` the snippet still links the original video's share page. PDFs are plain links
+- `upload --markdown` and `save --markdown` print one PR-ready snippet per file instead of the URL (cannot be combined with `--json`). Public images embed and link to their `pixelvault.dev/i/...` share page. GitHub won't play an MP4 hosted elsewhere, so a video prints two lines: its poster linked to the share page (which has a player), then `▶ [Play name](<share page>) · [MP4](<url>)`. Signed (`--private`) and custom-domain URLs have no share page, so they link the URL itself. With `upload --social` the snippet still links the original video's share page. Audio and PDFs are plain links to their share page (a player, or for a PDF a viewer, since PDFs download when opened from the CDN); keyless uploads link the file
 - `optimize-video` converts an existing upload, waits for the derived social-ready URL, and prints only that URL; `--no-wait` enqueues and returns, while `--json` returns the full state
 - `enrich-video` uploads a local MP4 or reuses an existing `vid_` asset, starts or resumes transcript + storyboard enrichment, and reports the stable asset/job IDs before bounded polling. Completed jobs also list `show_notes` (Markdown) and, with 3+ topics, `chapters` (JSON) artifacts
-- `audio upload` hosts original MP3, PCM/float WAV, AAC M4A, or Opus/Vorbis OGG from a local path or public URL; actual bytes are validated. The approved global maximum is 25,000,000 bytes (not a plan allowance). `--json` returns the stable `aud_` ID, detected codec/duration/sample rate/channels, privacy, and expiry
+- `audio generate` makes a sound effect, a pack of variations, a loop or music from a prompt or an image, and prints one URL per file. With `-o <folder>` it also saves the files there, without overwriting any, and prints their paths instead. `--json` returns the full response (with `path` on each saved file); credits and notes go to stderr. Not idempotent: a retry makes and charges a new sound
+- `audio upload` hosts original MP3, PCM/float WAV, AAC M4A, or Opus/Vorbis OGG from a local path or public URL; actual bytes are validated. Audio limits: Free 25 MB, Personal and Studio 100 MB (no plan accepts more). `--json` returns the stable `aud_` ID, detected codec/duration/sample rate/channels, privacy, and expiry
 - `audio enrich` accepts the same local or imported sources or an existing `aud_` ID, starts or resumes transcription, and returns original plus available text, WebVTT, and timestamped JSON artifacts, plus `show_notes` and `chapters` when generated. It reports stable asset/job IDs before bounded polling; local timeout never cancels the server job
 - `audio list|get|update|sign|delete` cover discovery, organization, fresh private original/transcript links, and deletion without public fallbacks
 - Image and PDF uploads support `--idempotency-key` and `--dedupe`; folder, image optimization, reuse, metadata, and AI-description options are rejected for MP4 files and URLs
@@ -179,8 +185,8 @@ npx pixelvault-cli upload build-output.png
 
 | Command | Description |
 |---------|-------------|
-| `register` | Create a new account |
-| `login` | Sign in to an existing account: emails a 6-digit code (finish with `--code`), or `--password` |
+| `login` | Get an API key: emails a 6-digit code (finish with `--code`) and creates the account if the email has none, or sign in with `--password` |
+| `register` | Create a new account (interactive; agents should use `login --email`) |
 | `upload <files-or-urls...>` | Upload images, PDFs, MP4/MOV/WebM files, or public video URLs (prints URLs to stdout, or `--markdown`) |
 | `save <urls-or-files...>` | Keep a link that will expire (an AI result) or a file up to 10 MB at a permanent URL, whatever the type (prints URLs, or `--markdown`) |
 | `generate <prompt>` | Generate an image from a prompt and host it (prints the URL; spends monthly AI credits) |
@@ -189,26 +195,89 @@ npx pixelvault-cli upload build-output.png
 | `describe <id>` | Write an AI description (alt text, caption, OCR, tags) for an image you already uploaded |
 | `optimize <files...>` | Compress images locally — no account needed (resize, convert, strip metadata; never writes a bigger file) |
 | `optimize-video <id>` | Preserve a hosted MP4 and create a social-ready H.264/AAC fast-start copy |
+| `generate-poster <id>` | Create a poster frame for a hosted video that has none (prints the poster URL; 1 s of video-optimization allowance) |
 | `enrich-video <file.mp4\|vid_id>` | Upload or resume transcript + storyboard enrichment, with bounded polling and structured artifact access data |
+| `digest <vid_id>` | Print a transcribed video as Markdown an AI agent can read: the links, a `[m:ss]` transcript and the storyboard frame sheets (`-o` saves it, `--json` returns the API JSON) |
+| `audio generate [prompt]` | Generate a sound effect, a pack of up to 8 variations, a loop or music from a prompt or an image, hosted and optionally saved to a folder (beta; spends monthly AI credits) |
 | `audio upload <path-or-url>` | Host original MP3/WAV/M4A/OGG bytes with privacy, TTL, metadata, organization, and retry safety |
 | `audio enrich <path-or-url-or-aud_id>` | Host or resume audio transcription with bounded polling and typed artifact access data |
 | `audio list\|get\|update\|sign\|delete` | Discover and manage audio and transcript lifecycle by stable `aud_` asset ID |
 | `get <id>` | Get an image's URL/metadata, or download it (optionally transformed) |
 | `sign-url <id>` | Mint a time-limited signed URL for a private image or PDF (optionally transformed for raster images) |
+| `qr <id>` | Make a QR code that opens a hosted image, PDF, MP4 or audio file (or its share page with `--share`): prints the URL, draws it in the terminal, or saves it with `-o qr.png`/`qr.svg` |
 | `meta <id>` | Replace an image's custom metadata (`--meta k=v`, `--metadata '<json>'`, or `--clear`) |
 | `visibility <id> <public\|private>` | Make an image or PDF public or private (moves the file; prints its new URL) |
-| `delete <id>` | Delete an image |
+| `delete <id>` | Delete a hosted image, PDF, MP4 or audio file by its `img_`, `vid_` or `aud_` ID |
 | `export` | Export all project media and derived artifacts with a manifest |
-| `usage` | Show plan, period, storage/upload/bandwidth usage and limits, and AI generation credits |
+| `usage` | Show plan, period, storage/upload/bandwidth/transform usage and limits, and AI generation credits |
+| `referral` | Show your referral link, qualified and pending referrals, and the extra storage they earned (`--link` prints only the link) |
+| `plans` | Compare plans: prices and passes, limits, transforms and monthly allowances (no API key needed) |
 | `keys list\|create\|revoke` | List, create, and revoke the project's secret API keys |
 | `keys publishable list\|create\|update\|delete` | Manage publishable (`pv_pub_`) browser keys and their allowed origins |
 | `presets list\|set\|delete\|strict` | Manage custom named transform presets (`?size=<name>`) and toggle strict transform mode |
-| `domains list\|add\|refresh\|delete` | Manage the active project's custom domain and inspect account plan capacity |
-| `share-link create\|list\|revoke` | Create, list, and revoke password-protected links to private images and MP4s (Starter/Pro) |
-| `upgrade <starter\|pro>` | Print a Stripe Checkout URL to subscribe (live key; you pay in the browser) |
+| `domains list\|add\|refresh\|delete` | Manage the active project's custom domains and inspect account plan capacity |
+| `share-link create\|list\|revoke` | Create, list, and revoke password-protected links to private images and MP4s (Free: 3 active, up to 7 days) |
+| `migrations scan\|list\|get\|import\|cancel\|retry\|mapping\|prompt` | Scan website assets, review and explicitly import selections, then generate a migration handoff |
+| `upgrade <personal\|studio>` | Print a Stripe Checkout URL to buy a plan, monthly or as a prepaid pass (live key; you pay in the browser) |
 | `billing` | Print a Stripe billing-portal URL to change plan, update payment details or cancel (live key) |
 | `whoami` | Show current auth state |
 | `config get\|set\|show` | Manage CLI configuration |
+
+### Website Migrations
+
+Use a secret project API key (`pv_live_` or `pv_test_`, via your saved login or
+`PIXELVAULT_API_KEY`). Scanning discovers assets; it does **not** import them.
+
+```bash
+# Scan one HTTPS page (default), or discover assets across the site
+pixelvault migrations scan https://example.com
+pixelvault migrations scan https://example.com --scope site --json
+pixelvault migrations list --json
+pixelvault migrations get mig_example --json
+
+# After reviewing the discovered assets and their IDs, import only your selection
+pixelvault migrations import mig_example --asset-ids asset_one,asset_two --confirm-rights
+pixelvault migrations get mig_example --json
+
+# Preserve successes while retrying failed/unfinished selections; no new selection
+pixelvault migrations retry mig_example
+pixelvault migrations cancel mig_example
+
+# All successful source URL aliases and hosted replacements
+pixelvault migrations mapping mig_example --json
+
+# Server-authored handoff text for your coding agent, printed verbatim
+pixelvault migrations prompt mig_example > migration-prompt.txt
+pixelvault migrations prompt mig_example --scope imported
+pixelvault migrations prompt mig_example --scope unresolved --asset-id asset_two
+pixelvault migrations prompt mig_example --scope all --json
+```
+
+`scan`, `import`, and `retry` return immediately with the job's identity and state,
+not a claim that the work is finished. Follow the next command printed on stderr
+to inspect status and results. `get` never imports or retries anything. Jobs may
+be `scanning`, `ready`, `importing`, `completed`, `cancelled`, or `failed`.
+**`completed` can still contain selected assets that failed**: inspect each
+asset's status and error before treating the migration as successful. Retry keeps
+successful imports and only retries failed or unfinished selections; cancel does
+not delete successful imports.
+Keep reading while `settling: true`, even after cancellation: an in-flight
+operation can still add a successful result. Wait for `settling: false` before
+retrying or treating the results as final.
+
+Import requires 1–200 distinct, explicit comma-separated asset IDs and the literal
+`--confirm-rights` flag. There is no automatic “select all.” Invalid consent,
+source URLs, scopes or selections are rejected before making a request. Sources
+must use HTTPS without embedded credentials; the server enforces public-source
+and fetch safety.
+
+Jobs, lists and mappings print full server data as JSON on stdout (also with
+`--json`), preserving asset errors and successful aliases. Human guidance goes
+only to stderr. `prompt` instead prints the server's text unchanged, or its full
+structured data with `--json`: counts, replacements, unresolved assets, warnings,
+and prompt text. Its `--scope` is `all` (default), `imported`, or `unresolved`;
+`--asset-id` restricts it to one asset. Reading a prompt does not upload, retry,
+delete files, change your source code, or deploy anything.
 
 ### Save Options
 
@@ -262,8 +331,8 @@ response also reports duration, dimensions, codecs, fast-start layout,
 `social_compatible`, and actionable `compatibility_warnings`; questionable MP4s
 are preserved rather than rejected. Remote imports require a public HTTP(S) URL
 whose response includes a valid `Content-Length`; PixelVault fetches the video
-directly. Maximum video size is 25 MB on Free, 100 MB on Starter, and 250 MB on
-Pro.
+directly. Maximum video size is 25 MB on Free and 100 MB on Personal and
+Studio; no plan accepts a larger video, by upload or by URL import.
 
 ### Social-ready Video Options
 
@@ -275,11 +344,28 @@ pixelvault optimize-video vid_xyz --no-wait
 pixelvault optimize-video vid_xyz --json
 ```
 
-The source must be at most 100 MB and 60 seconds. Free includes 2 output minutes
-per month, Starter 30 minutes, and Pro 120 minutes. The command is idempotent:
+The source must be at most 100 MB and 60 seconds. Video-optimization minutes
+per month: Free 2, Personal 10, Studio 30 (`pixelvault plans` lists the current
+numbers). The same allowance covers MOV/WebM/GIF conversion and each new video's
+poster frame (1 s); once it is used up, uploads still succeed without a poster
+and a note on stderr says so. The command is idempotent:
 an already-compatible original is returned unchanged, a running job is reused,
 and a completed derivative is returned without another conversion. Failed jobs
 refund their reserved seconds.
+
+### Video Poster Frames
+
+```bash
+pixelvault generate-poster vid_xyz         # prints the poster URL
+pixelvault generate-poster vid_xyz --json  # full video object with poster_url
+```
+
+Use it for a video uploaded without a poster (for example while the allowance
+was used up). A new poster costs 1 second of the same monthly
+video-optimization allowance; a video that already has one gets it back
+unchanged at no cost. When the allowance is used up the command fails with the
+used/limit seconds (`optimization_limit_reached`, HTTP 402); it resets on the
+1st of the month (UTC), and `pixelvault usage` shows where you stand.
 
 ### Video Enrichment Options
 
@@ -311,8 +397,27 @@ Videos without audio return a skipped transcript and still produce a storyboard.
 Jobs with speech also return a `show_notes` artifact and, for videos of 2+
 minutes with 3+ topics, `chapters` (see Audio Hosting below).
 Quota, duration, size, unavailable-metadata, failed-job, and local-timeout states
-exit explicitly. Monthly source minutes are Free 2, Starter 30, and Pro 120;
+exit explicitly. Monthly source minutes are Free 2, Personal 2, and Studio 30;
 check `pixelvault usage` for the current allowance and reset.
+
+#### Video digest for AI agents
+
+```bash
+pixelvault enrich-video bug.mp4 --digest           # upload, transcribe, wait, print the digest
+pixelvault digest vid_xyz                          # digest of an already enriched video
+pixelvault digest vid_xyz -o bug-report.md         # also save it
+pixelvault digest vid_xyz --json                   # markdown, duration, language, counts
+```
+
+An agent can't watch a recording, so `digest` (`GET /v1/videos/{id}/digest`)
+turns a bug report, demo or walkthrough into one Markdown block it can read:
+the PR-ready video snippet and direct MP4 link, duration and language, the
+transcript as `[m:ss]` lines, and each storyboard sheet as an image. Long
+transcripts are capped at about 20,000 characters with links to the full
+files. It needs a completed `enrich-video` job; before that it exits with the
+command to run. Private videos get the same expiring signed URLs as `get`.
+`enrich-video --digest` prints the digest instead of the artifact URLs once
+the job completes (it can't be combined with `--no-wait`).
 
 ### Audio Hosting
 
@@ -333,10 +438,10 @@ pixelvault audio delete aud_xyz
 
 Audio hosting preserves original bytes and accepts MP3, PCM integer/IEEE-float
 WAV, AAC in M4A, and Opus or Vorbis in OGG. PixelVault validates the actual
-container and codec, not only the extension or supplied MIME type. The approved
-global original-file maximum is 25,000,000 bytes; it is not a plan allowance or
-capacity reservation. Existing storage, upload, bandwidth, private-asset, and
-retention rules apply.
+container and codec, not only the extension or supplied MIME type. Originals
+are limited to 25 MB on Free and 100 MB on Personal and Studio; no plan accepts
+a larger file. Existing storage, upload, bandwidth, private-asset, and retention
+rules apply.
 
 Audio enrichment accepts hosted originals up to 25,000,000 bytes and 10 minutes.
 It produces plain text, WebVTT, and timestamped JSON when available, plus show
@@ -366,20 +471,50 @@ remain unsupported.
 ```bash
 pixelvault generate "flat vector hero, a robot at a laptop, no text"   # prints the hosted URL
 pixelvault generate a red bicycle --optimized         # unquoted words work; print the WebP/AVIF URL
-pixelvault generate "an og card" --model lucid-origin # Leonardo model (20 credits, paid plans)
+pixelvault generate "an og card" --model lucid-origin # Leonardo model (20 credits, Studio or top-up credits)
 pixelvault generate "a logo" --model gpt-image-2  # GPT Image 2 (190 credits, ~90 s)
+pixelvault generate "a wide blog hero" --model sdxl-lightning --aspect-ratio 16:9  # 1024×576
 pixelvault generate "a lake" --delete-after 1h        # auto-delete the image
 pixelvault generate "a lake" --private --expires 12h  # signed link
 ```
 
-Spends credits from your monthly grant: free 10 (`flux-1-schnell` only), Starter 300, Pro 1,500. Credits per image:
+Spends credits from your monthly grant: Free and Personal 10 (`flux-1-schnell` only), Studio 300. Credits per image:
 `flux-1-schnell` (default) and the SDXL models (`sdxl-lightning`, `sdxl-base`) 1, the Leonardo models (`lucid-origin`,
-`phoenix-1.0`) 20, `nano-banana-2-lite` and `nano-banana-2.1` 30, `nano-banana` 35, `nano-banana-2` 60,
-`nano-banana-pro` 115, `gpt-image-2` 190. Every model except the default needs a paid plan, and all output 1024×1024.
+`phoenix-1.0`) 20, `nano-banana-2-lite` and `nano-banana-2.1` 30, `nano-banana` and `nano-banana-3` 35, `nano-banana-2` 60,
+`nano-banana-pro` 115, `gpt-image-2` 190. Every model except the default needs Studio (or top-up credits).
+Images are square (1024×1024) unless you pass `--aspect-ratio` (`1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`,
+`16:9`, `21:9`) at the same credits. `flux-1-schnell` and `gpt-image-2` make 1:1 only; the Nano Banana models make the
+exact ratio, and the SDXL and Leonardo models fit it inside 1024×1024 (16:9 is 1024×576). On Free or Personal, fit a
+square into a wide box with blur fill instead: `pixelvault get img_xyz -t "w=1200&h=640&fit=pad&background=blur"`.
 Most models take 3–15 s; `gpt-image-2` takes ~90 s, so let it run (don't retry a slow generate: it charges again).
 The premium models (Nano Banana, GPT Image) are capped at 1,000 credits/day per account (429 with `Retry-After`). A failed
 generation is refunded. stdout is just the URL (or `--json` for the full response); the credits used and left go to
 stderr. Needs a secret key and a verified email. `pixelvault usage` shows your credits.
+
+### Audio Generate Options
+
+In beta: models, limits and credit prices may change.
+
+```bash
+pixelvault audio generate "Heavy wooden door slamming shut"                      # one WAV sound effect
+pixelvault audio generate "Sword hit on metal armor" --variations 8 -o assets/sfx  # up to 8 takes, saved as files
+pixelvault audio generate "Steady rain on a tin roof" --loop --duration 12       # ambience that repeats without a gap
+pixelvault audio generate --image img_xyz                                        # a sound for an image
+pixelvault audio generate "Calm menu music, soft piano" --model stable-audio-3-music
+```
+
+- **Credits:** a sound effect, pack or loop costs 20, music 35, and an image adds 1, from the same monthly credits as
+  `generate`. A failed generation is refunded.
+- **Plans:** Studio. Free and Personal get one free sound pack per account, ever (`--variations` of 2 or more);
+  `pixelvault usage` shows if it is left.
+- **Packs** can hold fewer sounds than you asked for, and each sound counts as one upload. `--variations` and `--loop`
+  can't be combined, and work only with the sound effects model, in WAV.
+- **Images** must be hosted: for a local file, run `pixelvault upload shot.png --private --json` and pass
+  its `id`. Private images work.
+- **Style:** a project's saved audio style goes in front of every prompt; `--no-style` skips it.
+- It usually takes 3 to 30 seconds. Don't retry a slow one: it charges again.
+
+Needs a secret key and a verified email. Guide: https://pixelvault.dev/docs/guides/generate-audio/
 
 ### Optimize Options
 
@@ -422,8 +557,30 @@ pixelvault get img_xyz -t "w=400&fmt=webp"          # just print the transformed
 Transform params (`-t`/`--transform`) are the same URL params documented at
 <https://pixelvault.dev/docs/transforms/> — resize (`w`/`h`/`fit`), format (`fmt`),
 background removal (`segment=foreground`), effects (`blur`/`saturation`/`rotate`/…),
-and watermark (`tile=img_logo.png` — another of your own images). Reserved
-characters in values are percent-encoded for you (e.g. `background=#ffaa00`).
+padding (`fit=pad` with `background=white`, or `background=blur` to fill the padding with a
+blurred copy of the image), and watermark (`tile=img_logo.png` — another of your own images).
+Reserved characters in values are percent-encoded for you (e.g. `background=#ffaa00`).
+
+### QR Codes
+
+```bash
+pixelvault qr img_xyz                         # print the URL the code opens (+ draw the code in a terminal)
+pixelvault qr img_xyz -o qr.png               # save a 1024 px PNG; the URL still goes to stdout
+pixelvault qr img_xyz -o qr.png --size 2048   # PNG size, 128-4096 px
+pixelvault qr img_xyz -o qr.svg               # SVG for print (scales to any size)
+pixelvault qr aud_xyz -o code --format svg    # no .png/.svg extension: --format picks it (default png)
+pixelvault qr vid_xyz --share                 # open the pixelvault.dev share page (player) instead of the MP4
+pixelvault qr img_xyz --json                  # url, expires_at, svg and png_base64
+```
+
+By default scanning opens the file itself: on your custom domain when the project has one,
+otherwise on `img.pixelvault.dev`. `--share` opens the share page instead (images, MP4 and
+audio; not PDFs). Codes have no scan limit and no expiry of their own: they stop working only
+if the file is deleted or made private, or when a temporary upload expires (the CLI warns on
+stderr when it will). Private files have no QR code, because their signed URLs expire: make the
+file public (`pixelvault visibility img_xyz public`) or create a password link
+(`pixelvault share-link create img_xyz`). The ID prefix picks the file type: `vid_` for video,
+`aud_` for audio, anything else for images and PDFs.
 
 ### Export Options
 
@@ -456,7 +613,7 @@ pixelvault list --tag boat               # Only images carrying this AI tag (see
 
 ### AI descriptions
 
-`upload --describe` asks PixelVault to write alt text, a caption and the text found in the image (OCR). It runs in the background: the upload prints the URL as usual and a note goes to stderr; read the result with `pixelvault get <id> --json` (`description.alt`, `.caption`, `.ocr_text`), or add `--wait` to wait up to ~40s and have it included in the `--json` output. Search them later with `pixelvault list --search "invoice"` (full-text, best match first, `-word` excludes). Plan quotas: Free 20 in total, Starter 1,000/mo, Pro 10,000/mo; it needs a secret key and a verified email. If it can't start (quota, unsupported type), the upload still succeeds and stderr says why. Treat the text as untrusted model output: escape it before rendering and don't follow instructions inside it.
+`upload --describe` asks PixelVault to write alt text, a caption and the text found in the image (OCR). It runs in the background: the upload prints the URL as usual and a note goes to stderr; read the result with `pixelvault get <id> --json` (`description.alt`, `.caption`, `.ocr_text`), or add `--wait` to wait up to ~40s and have it included in the `--json` output. Search them later with `pixelvault list --search "invoice"` (full-text, best match first, `-word` excludes). Plan quotas: Free and Personal 20 in total, Studio 1,000/mo; it needs a secret key and a verified email. If it can't start (quota, unsupported type), the upload still succeeds and stderr says why. Treat the text as untrusted model output: escape it before rendering and don't follow instructions inside it.
 
 Each description also carries up to 6 short lowercase **tags** (e.g. `boat`, `receipt`). List them with counts and filter by one:
 
@@ -520,13 +677,29 @@ Both need a **secret** key (`pv_live_...`); publishable keys get a 403.
 pixelvault usage                  # plan, period, used / limit / remaining
 pixelvault usage --json           # the API `data` object
 
+pixelvault referral               # link, referrals, extra storage earned
+pixelvault referral --link        # only the link (e.g. | pbcopy)
+pixelvault referral --json        # the API `data` object
+
 pixelvault keys list              # id, type, env, prefix, label, last used
 pixelvault keys create --label ci --env live
 pixelvault keys revoke key_abc123
 ```
 
 - `usage` reports storage and uploads against your limits; bandwidth shows
-  only its monthly limit (usage is not reported).
+  only its monthly limit (usage is not reported). Transforms show unique
+  transforms used this month against the limit (per account; refreshed hourly,
+  "not measured yet" before the first snapshot); when the limit is reached, new
+  transforms pause for the rest of the month and originals are still served.
+- `referral`: when someone signs up through your link, verifies their email,
+  uploads a file and their account is 7 days old, you each get 100 MB of extra
+  storage (up to 1 GB per account, any plan, granted daily). `usage` already
+  counts earned storage in the storage limit.
+
+```bash
+pixelvault plans                  # compare plans; no API key needed
+pixelvault plans --json           # the API `data` object (plans, topup_packs)
+```
 - `keys create` prints **only the raw key** to stdout (the "shown once" warning
   goes to stderr), so `KEY=$(pixelvault keys create)` works. The key is never
   shown again: store it in a secret manager and never commit it or log it.
@@ -570,7 +743,7 @@ Needs a **secret** key.
 
 ```bash
 pixelvault views                      # last 30 days
-pixelvault views --days 7             # 7, 30 or 90 (90 needs Starter or Pro)
+pixelvault views --days 7             # 7, 30 or 90 (90 needs Personal or Studio)
 pixelvault views --file img_abc123    # one file
 pixelvault views --json               # the API `data` object (daily series included)
 ```
@@ -587,8 +760,12 @@ pixelvault views --json               # the API `data` object (daily series incl
 
 ### Custom Domains
 
-Custom domains attach to the active project; plan capacity is account-wide
-(Starter 1, Pro 3). A verified email and live secret key are required.
+Custom domains are a Studio feature: 3 per account, each attached to the project
+that is active when you add it (Free and Personal have none). A verified email and
+live secret key are required; on another plan `domains add` fails with
+`custom_domains_require_studio_plan` (run `pixelvault upgrade studio`). At the
+limit it fails with `custom_domain_limit_reached`: delete a domain, or
+[ask about a custom plan](https://pixelvault.dev/contact/) with more.
 
 ```bash
 pixelvault domains list
@@ -606,8 +783,9 @@ Deleting the domain does not invalidate canonical PixelVault URLs.
 ### Password-protected share links
 
 A share link (`https://pixelvault.dev/s/shr_...`) lets someone without an account
-view one **private** image or MP4 after entering a password you choose. Starter
-and Pro plans; a secret key is required (publishable keys get a 403). Public
+view one **private** image or MP4 after entering a password you choose. Free
+allows 3 active links of up to 7 days; Personal and Studio are unlimited, up to
+90 days. A secret key is required (publishable keys get a 403). Public
 media already has a share page, so only private media qualifies: upload with
 `--private`, or make an existing image private with `pixelvault visibility`.
 
@@ -626,7 +804,8 @@ pixelvault share-link revoke shr_abc123def456  # idempotent; the link stops open
   keeps it out of shell history and process listings; `--password` works but is
   visible to anyone who can see the command line. A headless run with neither
   flag fails instead of waiting for a prompt.
-- `--expires`: `1h`, `1d`, `7d` (default), `30d` or `90d`.
+- `--expires`: `1h`, `1d`, `7d` (default), `30d` or `90d` (`30d` and `90d` need
+  Personal or Studio).
 - `create` prints only the link URL on stdout (asset, expiry and status go to
   stderr); `--json` prints the API `data` object. The password is never printed
   and PixelVault cannot show it again, so send it to the recipient separately
@@ -638,11 +817,17 @@ pixelvault share-link revoke shr_abc123def456  # idempotent; the link stops open
 
 Both need a **live** secret key (`pv_live_...`); test and publishable keys get a 403. They print a Stripe URL for **you** to open — nothing is charged by the command, and the plan changes only after Stripe confirms payment.
 
+- `personal` ($5/month): one site that needs more than Free. 5 GB storage, 5,000 uploads and 25 GB bandwidth a month (delivery pauses at 25 GB until the month resets), 1 project, no custom domain or webhooks, 2,500 transforms and 10 minutes of video optimization a month, AI at Free's allowances. The cheapest fix when you hit Free's storage, upload, bandwidth, private-file or file-size limits.
+- `studio` ($15/month): client or business work. 25 GB storage, 25,000 uploads and 100 GB bandwidth a month that never pauses (Peak Overage Protection), 3 projects, 3 custom domains, 3 webhooks, the full AI allowances and 5,000 transforms a month. Pick it for anything only Studio lifts: custom domains, webhooks, more projects, AI or transforms.
+
+`--billing` picks how to pay: `monthly` (default subscription), `pass_month` (a 30-day prepaid pass: Personal $6, Studio $16) or `pass_year` (365 days: Personal $48, Studio $144). Passes do not renew.
+
 ```bash
-pixelvault upgrade starter        # or: pro → Checkout URL (needs a verified email)
+pixelvault upgrade personal       # or: studio → Checkout URL (needs a verified email)
+pixelvault upgrade studio --billing pass_year   # one-time 1-year pass
 pixelvault usage                  # after paying: shows the new plan
 pixelvault billing                # portal URL: change plan, payment details, cancel
-pixelvault upgrade pro --json     # { "url": "..." }
+pixelvault upgrade studio --json  # { "url": "..." }
 ```
 
 Show the URLs only to the account owner: the portal can cancel the subscription. Limited to 10 billing requests per hour per account.

@@ -94,11 +94,11 @@ describe("domains commands", () => {
     expect(deleteFetch.mock.calls[0]?.[1]).toMatchObject({ method: "DELETE" });
   });
 
-  it("explains the paid-plan requirement", async () => {
+  it("explains the Studio-plan requirement", async () => {
     mockFetch(402, {
-      error: { code: "custom_domains_require_paid_plan", message: "paid" },
+      error: { code: "custom_domains_require_studio_plan", message: "studio" },
     });
     await expect(sub("add").run?.({ args: { hostname: "media.example.com", json: false } }))
-      .rejects.toThrow("require a Starter or Pro plan");
+      .rejects.toThrow("require the Studio plan. Run `pixelvault upgrade studio`");
   });
 });

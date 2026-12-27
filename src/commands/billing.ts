@@ -30,7 +30,7 @@ export function explainBillingError(err: unknown): never {
         );
       case "no_subscription":
         throw new CliError(
-          "This account has no billing history yet. Start one with `pixelvault upgrade <starter|pro>`.",
+          "This account has no billing history yet. Start one with `pixelvault upgrade <personal|studio>`.",
           1
         );
       case "billing_unavailable":

@@ -11,14 +11,14 @@ interface RequestOptions {
 }
 
 interface ApiError {
-  error: { code: string; message: string };
+  error: { code: string; message: string; [field: string]: unknown };
 }
 
 // Identifies the CLI to the API so signups made through it can be attributed to
 // this channel (server reads X-PixelVault-Client at register/device-login — see
 // pixelvault docs/specs/lead-attribution.md). Keep the version in sync with
 // package.json on release (tests/lib/version.test.ts fails if they drift).
-export const VERSION = "0.36.0";
+export const VERSION = "0.45.0";
 const CLIENT_ID = `pixelvault-cli/${VERSION}`;
 
 // The top-level subcommand being run (`upload`, `optimize-video`, …), set by runCli
@@ -36,21 +36,37 @@ export class ApiRequestError extends CliError {
   status: number;
   code?: string;
   retryAfter?: string;
+  /** The API's full error object, including code-specific fields such as `used_seconds`. */
+  details?: Record<string, unknown>;
 
   constructor(
     message: string,
     status: number,
     code?: string,
-    retryAfter?: string
+    retryAfter?: string,
+    details?: Record<string, unknown>
   ) {
     super(message, 1);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.retryAfter = retryAfter;
+    this.details = details;
   }
 }
 
+export async function apiRequest<T>(
+  options: RequestOptions & { auth?: string }
+): Promise<T> {
+  const res = await apiRawRequest(options);
+  return (await res.json()) as T;
+}
+
+/**
+ * Like apiRequest, but returns the successful Response unread, for endpoints that
+ * answer with a non-JSON body (file bytes) and headers the caller needs. Errors
+ * still become ApiRequestError from the API's JSON error body.
+ */
 export async function apiRawRequest(
   options: RequestOptions & { auth?: string }
 ): Promise<Response> {
@@ -112,16 +128,10 @@ export async function apiRawRequest(
       message,
       res.status,
       errorBody?.error?.code,
-      res.headers?.get?.("Retry-After") ?? undefined
+      res.headers?.get?.("Retry-After") ?? undefined,
+      errorBody?.error
     );
   }
 
   return res;
-}
-
-export async function apiRequest<T>(
-  options: RequestOptions & { auth?: string }
-): Promise<T> {
-  const res = await apiRawRequest(options);
-  return (await res.json()) as T;
 }

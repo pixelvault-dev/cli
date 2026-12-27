@@ -27,7 +27,7 @@ function explainVisibilityError(error: unknown, id: string, visibility: Visibili
     switch (error.code) {
       case "private_limit_reached":
         throw new CliError(
-          `${error.message} Run \`pixelvault upgrade starter\` for a checkout URL, or delete private files you no longer need.`,
+          `${error.message} Run \`pixelvault upgrade personal\` for unlimited private files, or delete private files you no longer need.`,
           1,
         );
       case "visibility_change_collection":

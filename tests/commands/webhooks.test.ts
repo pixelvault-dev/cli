@@ -142,10 +142,10 @@ describe("webhooks commands", () => {
     expect(out).toContain("Destination returned HTTP 503.");
   });
 
-  it("explains the paid-plan requirement", async () => {
+  it("explains the Studio-plan requirement", async () => {
     mockFetch(402, { error: { code: "webhooks_require_paid_plan", message: "paid" } });
     await expect(sub("create").run?.({
       args: { url: "https://hooks.example.com/pv", json: false },
-    })).rejects.toThrow("require a Starter or Pro plan");
+    })).rejects.toThrow("require the Studio plan. Run `pixelvault upgrade studio`");
   });
 });

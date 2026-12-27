@@ -66,7 +66,7 @@ function parseEvents(value: string | undefined): WebhookEvent[] | undefined {
 function explainWebhookError(error: unknown): never {
   if (error instanceof ApiRequestError) {
     if (error.code === "webhooks_require_paid_plan") {
-      throw new CliError("Webhooks require a Starter or Pro plan. Run `pixelvault upgrade starter` to get a checkout URL.", 1);
+      throw new CliError("Webhooks require the Studio plan. Run `pixelvault upgrade studio` to get a checkout URL.", 1);
     }
     if (error.code === "webhook_limit_reached") {
       throw new CliError(`${error.message} List endpoints with \`pixelvault webhooks list\`.`, 1);

@@ -166,15 +166,20 @@ describe("share-link commands", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it("adds an upgrade hint to the paid-plan refusal", async () => {
-      mockFetch(402, {
-        error: {
-          code: "share_links_require_paid_plan",
-          message: "Password-protected share links are available on Starter and Pro plans.",
-        },
-      });
-      await expect(sub("create").run?.({ args: createArgs({ password: PASSWORD }) }))
-        .rejects.toThrow(/Starter and Pro plans\. Run `pixelvault upgrade starter`/);
+    it.each([
+      [
+        "share_link_limit_reached",
+        "The free plan's 3 active password-protected share links are all in use.",
+        /all in use\. Revoke one with `pixelvault share-link revoke <id>`, or run `pixelvault upgrade personal`/,
+      ],
+      [
+        "share_link_expiry_requires_paid_plan",
+        "Password-protected share links longer than 7 days require Personal or Studio.",
+        /Personal or Studio\. Use --expires 7d or shorter, or run `pixelvault upgrade personal`/,
+      ],
+    ])("adds an upgrade hint to %s", async (code, message, hint) => {
+      mockFetch(402, { error: { code, message } });
+      await expect(sub("create").run?.({ args: createArgs({ password: PASSWORD }) })).rejects.toThrow(hint);
     });
   });
 

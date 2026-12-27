@@ -1,14 +1,16 @@
 /**
  * PR-ready Markdown for hosted media. GitHub and most Markdown renderers won't
  * play an MP4 hosted elsewhere, so a video is its poster linked to the
- * pixelvault.dev share page (which has a player), plus a raw MP4 link.
+ * pixelvault.dev share page (which has a player), plus a raw MP4 link. PDFs link
+ * to their share page too, a viewer: the CDN serves PDFs as downloads.
  *
- * The share-page rule is shared with the MCP server and the GitHub Action;
- * change them together.
+ * The share-page rule is shared with the MCP server, the API's QR codes, the
+ * web's share.js and the GitHub Action; change them together. PDFs in the shared
+ * 24-hour projects (`playground`, `anonymous`) have no viewer page.
  */
 
 const SHARE_PATH =
-  /^https:\/\/img\.pixelvault\.dev\/([A-Za-z0-9_-]{1,64}\/(?:(?:c\/[A-Za-z0-9_-]{1,64}|[A-Za-z0-9_-]{1,64})\/)?[A-Za-z0-9_-]{1,64}\.(?:png|jpe?g|gif|webp|avif|mp4|mp3|m4a|wav|ogg))$/;
+  /^https:\/\/img\.pixelvault\.dev\/((?:[A-Za-z0-9_-]{1,64}\/(?:(?:c\/[A-Za-z0-9_-]{1,64}|[A-Za-z0-9_-]{1,64})\/)?[A-Za-z0-9_-]{1,64}\.(?:png|jpe?g|gif|webp|avif|mp4|mp3|m4a|wav|ogg))|(?:(?!(?:playground|anonymous)\/)[A-Za-z0-9_-]{1,64}\/(?:(?:c\/[A-Za-z0-9_-]{1,64}|[A-Za-z0-9_-]{1,64})\/)?[A-Za-z0-9_-]{1,64}\.pdf))$/;
 
 /** The public share page for a CDN URL, or null (signed, private `cp/`, custom domain). */
 export function sharePageUrl(url: string): string | null {
@@ -42,7 +44,7 @@ export interface MarkdownMedia {
   filename?: string | null;
 }
 
-/** Markdown for one file: images embed, videos show a poster, audio and PDFs link. */
+/** Markdown for one file: images embed, videos show a poster, audio and PDFs link to their share page. */
 export function markdownFor(media: MarkdownMedia): string {
   const label = markdownLabel(media.filename || media.id);
   switch (media.kind) {
@@ -51,6 +53,7 @@ export function markdownFor(media: MarkdownMedia): string {
     case "video":
       return videoMarkdown(media.url, label, media.poster_url);
     case "audio":
+    case "document":
       return `[${label}](<${sharePageUrl(media.url) ?? media.url}>)`;
     default:
       return `[${label}](<${media.url}>)`;

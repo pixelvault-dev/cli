@@ -109,33 +109,14 @@ describe("video upload client", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it("uses ordered multipart requests above 100 MB without reading the file into memory", async () => {
+  it("rejects a file over 100 MB before any request", async () => {
     const path = join(testDir, "large.mp4");
     writeFileSync(path, Buffer.alloc(0));
     truncateSync(path, 100_000_001);
-    const calls: { method?: string; path: string; length?: string }[] = [];
-    globalThis.fetch = vi.fn(async (url: string | URL, init?: RequestInit) => {
-      const pathName = new URL(String(url)).pathname;
-      const headers = init?.headers as Record<string, string> | undefined;
-      calls.push({ method: init?.method, path: pathName, length: headers?.["Content-Length"] });
-      await cancelBody(init);
-      if (pathName === "/v1/videos/uploads") {
-        return Response.json({ data: { upload_id: "vup_test", part_size: 100_000_000 } }, { status: 201 });
-      }
-      if (pathName.endsWith("/complete")) {
-        return Response.json({ data: { ...video, size: 100_000_001 } }, { status: 201 });
-      }
-      return Response.json({ data: { received: Number(headers?.["Content-Length"]) } });
-    }) as typeof fetch;
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as typeof fetch;
 
-    const result = await uploadVideoFile(path, "pv_live_test");
-
-    expect(result.size).toBe(100_000_001);
-    expect(calls).toEqual([
-      { method: "POST", path: "/v1/videos/uploads", length: undefined },
-      { method: "PUT", path: "/v1/videos/uploads/vup_test/parts/1", length: "100000000" },
-      { method: "PUT", path: "/v1/videos/uploads/vup_test/parts/2", length: "1" },
-      { method: "POST", path: "/v1/videos/uploads/vup_test/complete", length: undefined },
-    ]);
+    await expect(uploadVideoFile(path, "pv_live_test")).rejects.toThrow("No plan accepts videos over 100 MB");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

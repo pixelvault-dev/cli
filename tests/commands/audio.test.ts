@@ -168,24 +168,15 @@ describe("audio commands", () => {
     expect(deleteFetch.mock.calls[0]?.[1]).toMatchObject({ method: "DELETE" });
   });
 
-  it("turns the backend policy gate into an explicit CLI error", async () => {
-    mockFetch(503, {
-      error: { code: "audio_policy_pending", message: "not configured" },
-    });
-    await expect(sub("upload").run?.({
-      args: { source: "https://example.com/episode.mp3", private: false, json: false },
-    })).rejects.toThrow("approved 25,000,000-byte ceiling");
-  });
-
-  it("rejects a local original above the approved global ceiling before reading it", async () => {
+  it("rejects a local original over 100 MB before reading it", async () => {
     const dir = await mkdtemp(join(tmpdir(), "pv-cli-audio-limit-"));
     const path = join(dir, "oversized.mp3");
     await writeFile(path, "");
-    await truncate(path, 25_000_001);
+    await truncate(path, 100_000_001);
     try {
       await expect(sub("upload").run?.({
         args: { source: path, private: false, json: false },
-      })).rejects.toThrow("25,000,000 bytes");
+      })).rejects.toThrow("No plan accepts audio over 100 MB");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

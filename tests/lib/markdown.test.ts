@@ -15,7 +15,15 @@ describe("sharePageUrl", () => {
     expect(sharePageUrl("https://img.pixelvault.dev/prj_a/vid_b.mp4?token=x")).toBeNull();
     expect(sharePageUrl("https://img.pixelvault.dev/prj_a/cp/col_1/img_b.png")).toBeNull();
     expect(sharePageUrl("https://media.example.com/prj_a/img_b.png")).toBeNull();
-    expect(sharePageUrl("https://img.pixelvault.dev/prj_a/doc_b.pdf")).toBeNull();
+    expect(sharePageUrl("https://img.pixelvault.dev/prj_a/img_b.svg")).toBeNull();
+  });
+
+  it("gives saved PDFs a viewer page, but not PDFs in the shared 24-hour projects", () => {
+    expect(sharePageUrl("https://img.pixelvault.dev/prj_a/doc_b.pdf")).toBe(PAGE("prj_a/doc_b.pdf"));
+    expect(sharePageUrl("https://img.pixelvault.dev/prj_a/c/col_1/doc_b.pdf")).toBe(PAGE("prj_a/c/col_1/doc_b.pdf"));
+    expect(sharePageUrl("https://img.pixelvault.dev/anonymous/doc_b.pdf")).toBeNull();
+    expect(sharePageUrl("https://img.pixelvault.dev/playground/doc_b.pdf")).toBeNull();
+    expect(sharePageUrl("https://img.pixelvault.dev/anonymous/img_b.png")).toBe(PAGE("anonymous/img_b.png"));
   });
 });
 
@@ -68,5 +76,12 @@ describe("markdown", () => {
   it("audio links to its share page", () => {
     expect(markdownFor({ id: "aud_1", kind: "audio", url: "https://img.pixelvault.dev/prj_a/aud_1.mp3", filename: "s.mp3" }))
       .toBe(`[s.mp3](<${PAGE("prj_a/aud_1.mp3")}>)`);
+  });
+
+  it("a PDF links to its viewer page, or to the file when it has none", () => {
+    expect(markdownFor({ id: "doc_1", kind: "document", url: "https://img.pixelvault.dev/prj_a/doc_1.pdf", filename: "menu.pdf" }))
+      .toBe(`[menu.pdf](<${PAGE("prj_a/doc_1.pdf")}>)`);
+    expect(markdownFor({ id: "doc_1", kind: "document", url: "https://img.pixelvault.dev/anonymous/doc_1.pdf", filename: "menu.pdf" }))
+      .toBe("[menu.pdf](<https://img.pixelvault.dev/anonymous/doc_1.pdf>)");
   });
 });

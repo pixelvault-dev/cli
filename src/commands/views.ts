@@ -79,7 +79,7 @@ export default defineCommand({
   args: {
     days: {
       type: "string",
-      description: "Period ending today: 7, 30 or 90 (90 needs Starter or Pro)",
+      description: "Period ending today: 7, 30 or 90 (90 needs Personal or Studio)",
       default: "30",
     },
     file: {

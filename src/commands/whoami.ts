@@ -19,7 +19,7 @@ export default defineCommand({
     const apiKey = getApiKey();
 
     if (!apiKey && !config.email) {
-      stderr("Not authenticated. Run `pixelvault register` or `pixelvault login`.");
+      stderr("Not authenticated. Run `pixelvault login --email <email>` (emails a sign-in code; creates the account if needed).");
       process.exit(1);
     }
 

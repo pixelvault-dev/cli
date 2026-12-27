@@ -26,9 +26,9 @@ type DomainListResponse = {
 function explainDomainError(error: unknown): never {
   if (error instanceof ApiRequestError) {
     switch (error.code) {
-      case "custom_domains_require_paid_plan":
+      case "custom_domains_require_studio_plan":
         throw new CliError(
-          "Custom domains require a Starter or Pro plan. Run `pixelvault upgrade starter` to get a checkout URL.",
+          "Custom domains require the Studio plan. Run `pixelvault upgrade studio` to get a checkout URL.",
           1,
         );
       case "custom_domain_limit_reached":
